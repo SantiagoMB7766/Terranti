@@ -1,16 +1,104 @@
 # Terranti
 
-Videojuego de estrategia y simulación de civilizaciones para un jugador, desarrollado con Godot e IA lingüística local opcional mediante Ollama.
+**Alfa 0.21 · Desarrollo activo**
 
-## Estado
+Videojuego individual de estrategia, supervivencia y simulación de civilizaciones. Empiezas como fundador de un clan; puedes gobernar, formar una familia, recorrer el mundo y continuar con tus descendientes o vivir como ciudadano. El objetivo es una campaña desde la Prehistoria hasta la Edad Contemporánea, con decisiones y consecuencias persistentes.
 
-Repositorio en inicialización. La base de código Alfa 0.21 todavía no se ha importado íntegramente. No hay una versión jugable disponible en este repositorio hasta completar la importación y verificarla.
+Objetivo comercial: PC y móvil, compra única de 1,99 €. No se ha publicado todavía.
 
-## Desarrollo
+## Empezar
 
-- `main`: versiones verificadas.
-- `develop`: integración de cambios, pruebas y nuevas mecánicas.
-- Mantener la compatibilidad con partidas existentes; no incluir datos personales, credenciales, cachés ni guardados.
-- Utilizar pruebas locales y GitHub Actions con ejecutores estándar, sin servicios de pago.
+Abre `project.godot` con Godot 4.7.2 Standard y pulsa F5. En Windows, `JUGAR_TERRANTI.cmd` permite seleccionar el ejecutable. El repositorio contiene el proyecto fuente, no instaladores ni ejecutables verificados.
 
-El código y los recursos propios no se ofrecen bajo una licencia de código abierto. Los componentes de terceros conservan sus licencias respectivas.
+- WASD, flechas, mando o clic para caminar; selecciona habitantes para hablar.
+- Vida permite recolectar, talar, picar, pescar, cazar, descansar y cambiar la apariencia.
+- Construir permite colocar obras que los trabajadores deben terminar con recursos reales.
+- P pausa; M abre el mundo; C abre comarcas o mochila según el contexto. Espacio golpea a un adulto al alcance. La guía y los perfiles explican las acciones. La flecha vuelve al panel anterior.
+- La interfaz empieza con cuatro accesos y desbloquea las opciones progresivamente; Ajustes permite mostrarlas todas. Idioma español/inglés, zoom, controles táctiles y de PC.
+
+## Simulación
+
+| Sistema | Implementación actual |
+| --- | --- |
+| Tiempo | Año de 360 días por hora real a 1×. Velocidades 0,5×, 1×, 2×, 4× y 8× (2 h, 1 h, 30 min, 15 min y 7 min 30 s por año). Los menús de lectura pausan. Las acciones físicas tienen tiempos manejables. |
+| Personas | Necesidades, objetivos de utilidad, oficios, afinidades, recuerdos, descontento, confianza, familias, nacimientos y sucesión. Regencia para menores; sin hijos vivos termina el linaje. Abdicación con hijo adulto; ciudadanía tras dejar el poder. |
+| Desarrollo | Diez etapas: Paleolítico, Mesolítico, Neolítico, Cobre, Bronce, Hierro, Antigua, Media, Moderna y Contemporánea. Árbol de 23 nodos, proyectos con costes, requisitos y cancelación parcial. Diecinueve materiales y recetas; herramientas con desgaste. |
+| Economía | Producción, almacenes, vivienda, obras, comercio y tributos con existencias reales. Cultivos de 3 × 2, agua cercana +20 %, granero propio +15 % sin acumular varios. El agricultor debe trabajar cerca del cultivo terminado. |
+| Conflictos | Clanes vecinos autónomos, treguas, agravios, reclutamiento, moral, mantenimiento, campañas y bajas. Empalizadas bloquean rutas; lanceros y arqueros con requisitos y alcance. Agredir a otro clan como gobernante puede iniciar una guerra. Servicios de cuidado, incendios, ronda y justicia. |
+| Mundo | Atlas de Natural Earth con 177 áreas y 528 clanes en 176 áreas pobladas. Niebla, fronteras, rutas estratégicas de ida y vuelta, diplomacia, delegaciones, comercio y conquista. Los nombres actuales son orientación geográfica, no estados históricos prehistóricos. |
+| Exploración física | Poblado de 64 × 44 casillas y hasta 63 comarcas exteriores persistentes. Mochila de 80 unidades, campamentos, hasta tres acompañantes, consumo diario y transporte de 120/160 unidades mediante carreta/bueyes. La ganadería todavía es abstracta. |
+| Asentamientos extranjeros | Censo persistente hasta 250 habitantes por clan, terreno y edificios derivados de semilla y época, perfiles, paseos por calles, visita con ida/estancia/regreso, comercio con reservas del atlas y conversación individual. Sin duplicar agentes ni existencias. Los oficios extranjeros todavía no producen individualmente. |
+| Fauna | Doce tipos iniciales por región y época; caza y pesca con recursos, energía y equipo. La fauna visible no constituye una ecología completa. |
+
+El calendario usa una periodización occidental simplificada: las transiciones tecnológicas no ocurrieron a la vez en todo el mundo. No asignar fechas universales a los avances ni inventar edades futuras; electricidad, informática y cohetes pertenecen a la Contemporánea.
+
+## IA y conversaciones locales
+
+Sin modelo, las conversaciones usan reglas sencillas. Para lenguaje libre instala [Ollama](https://ollama.com/download) y ejecuta:
+
+    ollama pull qwen3:1.7b
+
+En Ajustes → Buscar modelos instalados, selecciona el modelo y pulsa Preparar y probar modelo. Si hace falta comprueba `ollama list` y `ollama ps`; puedes probar un modelo mayor como `qwen3:4b` si tienes memoria suficiente. La latencia y la calidad dependen del equipo. No se incluyen pesos ni se descargan automáticamente; no requiere una API de pago.
+
+Solo se consulta 127.0.0.1:11434; no se siguen redirecciones HTTP. Contexto 2048 tokens, 144 de salida, seis mensajes recientes, recuerdos acotados, retención de diez minutos, 20 s de conversación y 60 s de preparación, cancelación y diagnóstico. Qwen3 usa think=false. La salida estructurada se valida antes de ejecutar acciones. La IA no crea recursos ni salta reglas de edad, autoridad, distancia, disponibilidad, necesidades o guerra. El resultado efectivo queda en el historial; el modelo no sustituye a la simulación. Los residentes extranjeros tienen conversación sin acciones y memoria acotada a 24 hilos de ocho mensajes por clan, separada por protagonista.
+
+## Partidas y compatibilidad
+
+Se conserva la carpeta de usuario `GenesisLinajes` (normalmente AppData/Roaming en Windows), con cadenas separadas de guardado manual y automático, dos copias anteriores y recuperación de temporales válidos. El menú y la carga comparten la selección de la partida recuperable. Las migraciones mantienen personas, edificios, recursos, trabajos y progreso; las partidas nuevas no deben abrirse con versiones antiguas. Antes de actualizar, conservar una copia. No borrar ranuras automáticamente: los borrados puntuales solicitados en 0.16 y 0.18 quedaron retirados. Las pruebas deben usar carpetas aisladas.
+
+## Estructura técnica
+
+- `project.godot`, `main.tscn`, `export_presets.cfg`: arranque y configuración de plataformas.
+- `scripts/`: GDScript. `simulation.gd` coordina estado; `game_clock.gd` calendario; `history_catalog.gd`, `research.gd`, `crafting.gd`, `manual_work.gd` reglas y progreso; `citizen_mind.gd`, `clan_mind.gd`, `society.gd` agentes; `planet.gd`, `districts.gd`, `foreign_visit.gd`, `foreign_settlement.gd`, `settlement_layout.gd` mundo y visitas; `local_narrator.gd`, `social_dialogue.gd`, `foreign_dialogue.gd` conversación; `save_store.gd`, `state_checks.gd` persistencia y validación; `main.gd`, `world_view.gd`, `language.gd`, `journey.gd`, `player_guide.gd` presentación y navegación.
+- `assets/`: arte, texturas, iconos y fuentes. Conservar los metadatos de importación y UID.
+- `data/`: cartografía, regiones y traducciones.
+- `tests/`: pruebas y fixtures de migración, interfaz, navegación, simulación y protocolo local simulado.
+- `tools/`: utilidades de preparación de datos.
+- `licenses/`: atribuciones y licencias originales de terceros.
+- `verificar.py`, `verificar.ps1` y lanzadores CMD: herramientas de ejecución y verificación.
+
+## Desarrollo y comprobaciones
+
+`develop` es la rama de trabajo y `main` queda reservada para versiones revisadas. Conservar el código y los activos en Git, no cachés, compilaciones, registros, credenciales, modelos de lenguaje ni partidas. Mantener compatibilidad con los guardados, centralizar reglas, eliminar código realmente inalcanzable y no romper las rutas de recursos. Revisar rendimiento, interfaz y traducciones ES/EN. No utilizar servicios de pago sin autorización. Mantener este README como documentación principal, actualizar el historial resumido y usar commits para el detalle.
+
+Para verificar con Python 3 y el motor instalado:
+
+    python3 verificar.py --long --godot /ruta/a/godot
+
+Windows: `VERIFICAR_TERRANTI.cmd` o `VERIFICAR_TODO.cmd` para la batería larga. Las pruebas de protocolo no requieren un modelo real. El verificador Python aísla los datos de usuario. Los registros históricos documentaban 893 comprobaciones satisfactorias en la 0.18; no se extrapolan a la versión actual. La 0.21 añade pruebas alpha21–alpha26; falta ejecutarlas con el motor, probar Ollama real, verificar rendimiento, dispositivos y exportaciones. Los presets Windows y Android no son instaladores certificados. La importación inicial de GitHub está en el commit 4f6c761; se comprobó una muestra de archivos, no una auditoría exhaustiva.
+
+## Historial resumido
+
+| Alfa | Cambios principales |
+| --- | --- |
+| 0.3 | Corrección de API, diálogo y acciones con costes y memoria. |
+| 0.4 | Movimiento por intervalos, cachés e índices espaciales, renderizado selectivo, economía vecinal, guardados recuperables. |
+| 0.5 | Vida personal, trabajo manual, afinidad, hogares, nacimientos y consecuencias de combate. |
+| 0.6 | HUD, catálogo visual, selección, AStarGrid2D, cámara y terreno. |
+| 0.7 | Guía de primeros pasos, alertas, perfiles, navegación y autoguardado silencioso. |
+| 0.8 | IA de utilidad, objetivos, ayuda real, descontento, consejo y memoria. |
+| 0.9 | Estrategia vecinal, movilización, treguas, comercio y obras autónomas. |
+| 0.10 | Guardado manual/automático, sucesión, hogares, costes y nueva entrada al juego. |
+| 0.11 | Civilización, descendencia, servicios, fronteras y modularización. |
+| 0.12 | Progresión histórica, materiales, artesanía, interfaz y migraciones. |
+| 0.13 | Atlas, calendario, fauna, diálogo local opcional y empalizadas. |
+| 0.14 | Calendario acordado, árbol de 23 tecnologías, siete investigaciones elegidas, cuatro edificios, cinco materiales y recetas, lanceros/arqueros. |
+| 0.15 | Comarcas persistentes, mochila, campamentos, navegación exterior y sucesión durante viajes. |
+| 0.16 | Menú progresivo, perfiles compactos, animación, zoom, ES/EN, pesca y caza, acciones lingüísticas validadas. |
+| 0.17 | Menú cartográfico, cultivos y bonos de ubicación, cantera/aserradero, validación de terreno. |
+| 0.18 | Herramientas correctas, agresión y guerra, grupo, transporte, guía por capítulos y personalización. |
+| 0.18.1 | Ollama más ligero, precarga, diagnóstico, cancelación y retirada del borrado automático. |
+| 0.19 | Encargos, incorporación al grupo por diálogo, resultados reales, memoria por generación y seguimiento al regresar. |
+| 0.20 | Rutas mundiales, delegaciones, reservas extranjeras, tributos, crónica y corrección de misiones duplicadas. |
+| 0.21 | Recuperación de partidas, cachés de rutas, filtro de viajeros, censo y planos extranjeros, visita física, comercio presencial, movimiento y conversación individual. |
+| Posterior a 0.21 | Importación en GitHub, bloqueo de redirecciones HTTP, aislamiento de pruebas, gitignore y documentación unificada. |
+
+El detalle de las versiones y los documentos anteriores permanece en el historial de Git; no duplicarlo en nuevos archivos de cambios.
+
+## Siguiente desarrollo
+
+Consolidar inicio, controles, legibilidad y rendimiento antes de sumar complejidad. Profundizar economía y oficios extranjeros con producción reconciliada, familias y linajes persistentes, mercados y precios, movimiento y rutas físicas, colonización, fauna y ganadería individual. Ampliar suministros, formaciones, portones y asedios, conectando campañas estratégicas con enfrentamientos locales. Dar contenido específico a cada edad (infraestructura antigua, gremios medievales, navegación moderna, industria y redes contemporáneas). Mejorar arte por época, animaciones, sonidos, equilibrio y traducciones. Validar la experiencia de una campaña larga, Windows y Android; iOS y distribución de modelos locales quedan pendientes. No presentar el atlas como un planeta continuo ni los perfiles extranjeros como una economía laboral completa.
+
+## Créditos y referencias
+
+El código y arte propios no se distribuyen bajo una licencia abierta; los componentes de terceros conservan sus licencias. Véase [licenses/CREDITOS.md](licenses/CREDITOS.md), Godot MIT, DejaVu y Natural Earth (dominio público). Referencias de diseño: Stardew Valley, Reigns, Norland, WorldBox, Civilization, Clash of Clans, Rise of Kingdoms y Assassin's Creed; no se incorpora código ni arte de esos juegos. Referencias técnicas: [Ollama API](https://docs.ollama.com/api/chat), [salidas estructuradas](https://docs.ollama.com/capabilities/structured-outputs), [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/). La clasificación histórica sigue la periodización de [INTEF](https://descargas.intef.es/recursos_educativos/It_didac/CCSS/3/10/Las_epocas_de_la_historia/).
