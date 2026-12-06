@@ -45,6 +45,10 @@ var camera_origin=Vector2.ZERO
 var show_names=true
 var clock=0.0
 var dirty_timer=0.0
+# A paused world behind a modal only needs occasional refreshes; dialog
+# controls keep their normal frame rate and the camera resumes on close.
+var background_idle=false
+const BACKGROUND_REDRAW_INTERVAL=0.2
 
 func _ready():
 	clip_contents=true
@@ -143,8 +147,20 @@ func _clamp_camera():
 		if before[axis]+after[axis]>=world_size[axis]:camera[axis]=world_size[axis]*0.5+(before[axis]-after[axis])*0.5
 		else:camera[axis]=clampf(camera[axis],before[axis],world_size[axis]-after[axis])
 
+func set_background_idle(enabled: bool):
+	if background_idle==enabled:return
+	background_idle=enabled
+	dirty_timer=0.0
+	queue_redraw()
+
 func _process(dt):
 	if simulation==null:return
+	if background_idle:
+		dirty_timer+=dt
+		if dirty_timer>=BACKGROUND_REDRAW_INTERVAL:
+			dirty_timer=0.0
+			queue_redraw()
+		return
 	if motion.size()>180:
 		for id in motion.keys():
 			if simulation.person(int(id)).is_empty():motion.erase(id)
