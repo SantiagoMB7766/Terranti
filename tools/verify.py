@@ -96,7 +96,7 @@ def run_steps(args,base,logs,steps,env):
     for name,flags,marker in steps:
         start=time.monotonic()
         try:
-            command=[sys.executable,str(base/'tests/verify_local_model.py'),'--godot',args.godot] if name=='test_local_model' else [args.godot]+([] if name=='visual' else ['--headless'])+['--path',str(base)]+flags
+            command=[sys.executable,str(base/'tests/verify_local_model.py'),'--godot',args.godot] if name=='test_local_model' else [args.godot]+(['--audio-driver','Dummy'] if name=='visual' else ['--headless'])+['--path',str(base)]+flags
             timeout=600 if name in ('test_simulation','test_soak','visual') else 180
             result=subprocess.run(command,capture_output=True,text=True,timeout=timeout,env=env)
             output=result.stdout+result.stderr

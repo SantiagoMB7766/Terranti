@@ -104,7 +104,10 @@ func run():
  var child=sim.person(int(sim.s.heir));child.traits[0]=1;child.mood=0
  check(not sim.chat(int(child.id),"Idiota").hostile,"Children do not start the adult brawl system")
  check(sim.s.dialogue.threads[str(id)].size()<=24,"Conversation memory remains bounded")
+ sim.s.dialogue.orders[str(id)]={"kind":"follow","until":Clock.day(sim)+7}
+ sim.s.dialogue.gifts[str(id)]=Clock.day(sim)
  load=Sim.new();check(load.restore(json_copy(sim.s)) and load.s.dialogue==sim.s.dialogue,"Conversation and reactions persist in a real save")
+ check(load.s.dialogue.threads[str(id)][0].actor is int and load.s.dialogue.orders[str(id)].until is int and load.s.dialogue.gifts[str(id)] is int,"Dialogue identifiers and day counters retain integer types")
  check(not Fauna.species(-3.7,40.4,0).has("crocodile") and Fauna.species(31,15,0).has("crocodile"),"Nile crocodiles do not appear in Madrid")
  check(not Fauna.species(31,30,9).has("crocodile"),"Contemporary lower Nile does not receive crocodiles")
  check(Fauna.species(20,60,0).has("mammoth") and not Fauna.species(20,60,2).has("mammoth"),"Early northern megafauna disappears from later phases")

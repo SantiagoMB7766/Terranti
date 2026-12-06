@@ -20,6 +20,14 @@ static func valid(value,population,day) -> bool:
 		seen[int(person[0])]=true
 	return Dialogue.valid(value.get("threads",{}),seen)
 
+# JSON parses numeric fields as floats. Keep identity records canonical on reload.
+static func restore_types(census: Dictionary):
+	census.next_id=int(census.next_id)
+	for person in census.people:
+		person[0]=int(person[0]);person[1]=int(person[1])
+	for turns in census.get("threads",{}).values():
+		for turn in turns:turn.actor=int(turn.actor)
+
 static func reconcile_population(clan: Dictionary,seed_value: int,key: String,day: int,initialize: bool=false):
 	if not clan.has("settlement"):
 		if not initialize:return
