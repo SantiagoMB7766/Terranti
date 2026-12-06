@@ -1,0 +1,125 @@
+extends HTTPRequest
+const Language=preload("res://scripts/language.gd")
+const ACTIONS=["none","follow","stop","rest","work","share_food","join_party","leave_party","ask_favor"]
+const JOBS={"food":"Recolector","wood":"Leñador","stone":"Cantero","hunt":"Cazador","fish":"Pescador","build":"Constructor","research":"Sabio"}
+const SCHEMA={"type":"object","additionalProperties":false,"required":["reply","intent","action"],"properties":{"reply":{"type":"string"},"intent":{"type":"string","enum":["neutral","insult","apology","praise"]},"action":{"type":"object","additionalProperties":false,"required":["type","job"],"properties":{"type":{"type":"string","enum":ACTIONS},"job":{"type":"string","enum":["","food","wood","stone","hunt","fish","build","research"]}}}}}
+# Every conversation has a bounded request, including cold starts.
+const CONTEXT_TOKENS=2048
+const REPLY_TOKENS=144
+const HISTORY_LIMIT=6
+const KEEP_ALIVE="10m"
+signal exchange_finished(response: Array)
+var port=11434
+var response_timeout=20.0
+var last_error=""
+var metrics={}
+var waiting=false
+
+func _ready():
+	use_threads=true
+	# Never forward private conversation context to a redirected endpoint.
+	max_redirects=0
+	request_completed.connect(_on_response)
+
+func _on_response(result: int, code: int, headers: PackedStringArray, body: PackedByteArray):
+	if not waiting:return
+	waiting=false
+	exchange_finished.emit([result,code,headers,body])
+
+func abort():
+	if not waiting:return
+	waiting=false
+	cancel_request()
+	exchange_finished.emit([-1,0,PackedStringArray(),PackedByteArray()])
+
+func _exchange(path: String, payload: Dictionary, seconds: float, method: HTTPClient.Method=HTTPClient.METHOD_POST) -> Dictionary:
+	last_error="";metrics={}
+	if waiting:last_error="Hay una petición local en curso.";return {}
+	timeout=seconds;body_size_limit=262144
+	var error=request("http://127.0.0.1:%d%s" % [port,path],["Content-Type: application/json"],method,JSON.stringify(payload) if method==HTTPClient.METHOD_POST else "")
+	if error!=OK:last_error="No se pudo iniciar la conexión con Ollama.";return {}
+	waiting=true
+	var response=await exchange_finished
+	var result=int(response[0]);var code=int(response[1])
+	if result==-1:last_error="Petición cancelada.";return {}
+	if result==HTTPRequest.RESULT_TIMEOUT:last_error="Ollama superó el límite de %d s. Prueba un modelo más pequeño o prepáralo en Ajustes." % int(seconds);return {}
+	if result!=HTTPRequest.RESULT_SUCCESS:last_error="No se pudo conectar con Ollama (error %d)." % result;return {}
+	if code!=200:last_error="Ollama devolvió HTTP %d. Comprueba el modelo seleccionado." % code;return {}
+	var parser=JSON.new()
+	if parser.parse(response[3].get_string_from_utf8())!=OK or not parser.data is Dictionary:last_error="Ollama devolvió datos no válidos.";return {}
+	return parser.data
+
+static func build_payload(model: String,system: String,history: Array,format_value={}) -> Dictionary:
+	var messages=[{"role":"system","content":system}]
+	for row in history.slice(maxi(0,history.size()-HISTORY_LIMIT)):
+		var content=str(row.text).left(300)
+		if row.who=="npc" and not str(row.get("outcome","")).is_empty():content+="\n[Game outcome: "+str(row.outcome).left(160)+"]"
+		messages.append({"role":"user" if row.who=="player" else "assistant","content":content})
+	var body={"model":model.strip_edges().left(100),"messages":messages,"stream":false,"keep_alive":KEEP_ALIVE,"options":{"num_predict":REPLY_TOKENS,"num_ctx":CONTEXT_TOKENS}}
+	if model.strip_edges().to_lower().begins_with("qwen3"):body.think=false
+	if not format_value.is_empty():body.format=format_value
+	return body
+
+func _content(model: String,system: String,history: Array,format_value={}) -> String:
+	last_error="";metrics={}
+	if model.strip_edges().is_empty():last_error="Selecciona un modelo en Ajustes.";return ""
+	var value=await _exchange("/api/chat",build_payload(model,system,history,format_value),response_timeout)
+	if value.is_empty():return ""
+	for key in ["total_duration","load_duration","prompt_eval_duration","eval_duration","eval_count"]:
+		var number=value.get(key,0)
+		metrics[key]=float(number) if number is float or number is int else 0.0
+	if not value.get("message") is Dictionary or not value.message.get("content") is String:last_error="El modelo no devolvió texto.";return ""
+	if value.get("done_reason","")=="length":last_error="La respuesta del modelo alcanzó el límite de longitud.";return ""
+	return value.message.content.strip_edges().left(8000)
+
+func models() -> Array:
+	var data=await _exchange("/api/tags",{},3.0,HTTPClient.METHOD_GET)
+	var result=[]
+	if data.get("models") is Array:
+		for model in data.models.slice(0,30):
+			if model is Dictionary and model.get("name") is String and model.name.length()<=100:result.append(model.name)
+	return result
+
+func timing_text() -> String:
+	var elapsed=float(metrics.get("total_duration",0))/1e9
+	var loading=float(metrics.get("load_duration",0))/1e9
+	var generation=float(metrics.get("eval_duration",0))/1e9
+	var rate=float(metrics.get("eval_count",0))/generation if generation>0 else 0.0
+	return "Total %.1f s · Carga %.1f s · %.1f tokens/s" % [elapsed,loading,rate]
+
+static func decode(content: String) -> Dictionary:
+	var parser=JSON.new()
+	if parser.parse(content)!=OK:return {}
+	var value=parser.data
+	if not value is Dictionary or value.size()!=3 or not value.get("reply") is String or value.reply.strip_edges().is_empty() or value.reply.length()>800:return {}
+	if value.get("intent","") not in ["neutral","insult","apology","praise"] or not value.get("action") is Dictionary:return {}
+	var action=value.action
+	if action.size()!=2 or action.get("type","") not in ACTIONS or not action.get("job") is String:return {}
+	if (action.type=="work" and not JOBS.has(action.job)) or (action.type!="work" and not action.job.is_empty()):return {}
+	return value
+
+func converse(model: String,context: Dictionary,history: Array) -> Dictionary:
+	var instructions="You are a Terranti villager. Reply in "+("English" if Language.locale=="en" else "Spanish")+", in character, in 1–2 brief sentences (max 30 words). Discuss any topic naturally. Use the facts. Infer intent; greetings and questions use neutral. Propose one action only if requested. Use follow for a short walk, join_party or leave_party for expeditions, ask_favor when asked what help you need. Never claim an action happened; game outcomes in history are authoritative. Use none if just chatting. Job only for work: food, wood, stone, hunt, fish, build, research; otherwise empty. Do not invent facts. Facts: "+JSON.stringify(context)
+	var raw=await _content(model,instructions,history,SCHEMA)
+	var decoded=decode(raw)
+	if decoded.is_empty() and last_error.is_empty():last_error="El modelo no devolvió una respuesta válida. Prueba otro modelo."
+	return decoded
+
+func converse_foreign(model: String,context: Dictionary,history: Array) -> String:
+	var instructions="You are a resident of a foreign settlement in Terranti. Reply in "+("English" if Language.locale=="en" else "Spanish")+", in character, at most 30 words. Discuss topics naturally using the facts. Your occupation is background, not an executable order. Do not promise trades, resources, travel, violence, treaties or other game actions. You cannot execute actions. Facts: "+JSON.stringify(context)
+	var schema={"type":"object","additionalProperties":false,"required":["reply"],"properties":{"reply":{"type":"string"}}}
+	var raw=await _content(model,instructions,history,schema)
+	var parser=JSON.new()
+	var value=parser.data if not raw.is_empty() and parser.parse(raw)==OK else null
+	if value is Dictionary and value.size()==1 and value.get("reply") is String and not value.reply.strip_edges().is_empty() and value.reply.length()<=300:return value.reply.strip_edges()
+	if last_error.is_empty():last_error="El modelo no devolvió una respuesta válida. Prueba otro modelo."
+	return ""
+
+func prepare(model: String) -> bool:
+	# One real, structured test loads the same context size used by gameplay.
+	# It never receives player data and does not apply game actions.
+	var previous_timeout=response_timeout
+	response_timeout=60.0
+	var answer=await converse(model,{"name":"Iris","job":"Recolector","actions":ACTIONS,"action_jobs":JOBS},[{"who":"player","text":"Hello" if Language.locale=="en" else "Hola"}])
+	response_timeout=previous_timeout
+	return not answer.is_empty()
