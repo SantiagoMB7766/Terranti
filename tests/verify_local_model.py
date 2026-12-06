@@ -26,7 +26,7 @@ class Handler(BaseHTTPRequestHandler):
   elif model=='wrong_type':body=b'{"message":{"content":123}}'
   elif model=='oversize':body=json.dumps({'message':{'content':'x'*300000}}).encode()
   elif model=='unfinished':body=json.dumps({'message':{'content':json.dumps({'reply':'I can walk with you.','intent':'neutral','action':{'type':'follow','job':''}})},'done':False}).encode()
-  elif model in ('structured','qwen3:1.7b'):body=json.dumps({'message':{'content':json.dumps({'reply':'I can walk with you.','intent':'neutral','action':{'type':'follow','job':''}})},'done_reason':'stop','total_duration':3000000000,'load_duration':1000000000,'eval_duration':1000000000,'eval_count':50,'prompt_eval_count':20,'prompt_eval_duration':250000000}).encode()
+  elif model in ('structured','chunked','qwen3:1.7b'):body=json.dumps({'message':{'content':json.dumps({'reply':'I can walk with you.','intent':'neutral','action':{'type':'follow','job':''}})},'done_reason':'stop','total_duration':3000000000,'load_duration':1000000000,'eval_duration':1000000000,'eval_count':50,'prompt_eval_count':20,'prompt_eval_duration':250000000}).encode()
   else:body=json.dumps({'message':{'content':'Estoy preparando mi jornada, Aren.'}}).encode()
   if value.get('stream') is True:
    if model=='stream_invalid':
@@ -34,7 +34,7 @@ class Handler(BaseHTTPRequestHandler):
    else:
     envelope=json.loads(body)
     content=envelope['message']['content']
-    if model=='structured':
+    if model in ('structured','chunked'):
      content=json.dumps({'reply':'Puedo caminar contigo, sí.','intent':'neutral','action':{'type':'follow','job':''}},ensure_ascii=False)
     if model=='foreign':content=json.dumps({'reply':'Hola, viajero.'})
     def line(part,done=False,**metrics):
@@ -44,11 +44,22 @@ class Handler(BaseHTTPRequestHandler):
      metrics={k:v for k,v in envelope.items() if k not in ('message','done')}
      chunks.append(line('',True,**metrics))
    try:
-    self.send_response(status);self.send_header('Content-Type','application/x-ndjson');self.send_header('Content-Length',str(sum(map(len,chunks))));self.end_headers()
+    chunked=model=='chunked'
+    if chunked:self.protocol_version='HTTP/1.1'
+    self.send_response(status);self.send_header('Content-Type','application/x-ndjson')
+    if chunked:self.send_header('Transfer-Encoding','chunked')
+    else:self.send_header('Content-Length',str(sum(map(len,chunks))))
+    self.send_header('Connection','close');self.end_headers()
+    self.close_connection=True
     for chunk in chunks:
-     # Split both JSON records and UTF-8 bytes at arbitrary positions.
-     for index in range(0,len(chunk),7):self.wfile.write(chunk[index:index+7]);self.wfile.flush()
-     time.sleep(0.025)
+     # Split records and multibyte UTF-8 even across HTTP chunks.
+     for index in range(0,len(chunk),7):
+      part=chunk[index:index+7]
+      if chunked:self.wfile.write(f'{len(part):X}\r\n'.encode()+part+b'\r\n')
+      else:self.wfile.write(part)
+      self.wfile.flush()
+     time.sleep(0.2 if chunked else 0.025)
+    if chunked:self.wfile.write(b'0\r\n\r\n');self.wfile.flush()
    except (BrokenPipeError,ConnectionResetError):pass
    return
   try:
@@ -65,6 +76,7 @@ try:
  valid=valid and all(len(v.get('messages',[]))<=4 for v in received if v.get('keep_alive')=='1m')
  valid=valid and any(v.get('model')=='unfinished' and v.get('stream') is True for v in received)
  valid=valid and any(v.get('model')=='structured' and v.get('stream') is True for v in received)
+ valid=valid and sum(v.get('model')=='chunked' and v.get('stream') is True for v in received)==1
  valid=valid and any(v.get('model')=='stream_redirect' and v.get('stream') is True for v in received)
  valid=valid and any(v.get('model')=='redirect' for v in received) and not redirect_hits
  valid=valid and any(v.get('model')=='qwen3:1.7b' and v.get('think') is False for v in received)

@@ -49,8 +49,9 @@ func abort():
 	exchange_finished.emit([-1,0,PackedStringArray(),PackedByteArray()])
 
 func _exchange(path: String, payload: Dictionary, seconds: float, method: HTTPClient.Method=HTTPClient.METHOD_POST) -> Dictionary:
+	# Reentrant callers must not overwrite the active exchange diagnostics.
+	if waiting:return {}
 	last_error="";metrics={}
-	if waiting:last_error="Hay una petición local en curso.";return {}
 	timeout=seconds;body_size_limit=262144
 	var error=request("http://127.0.0.1:%d%s" % [port,path],["Content-Type: application/json"],method,JSON.stringify(payload) if method==HTTPClient.METHOD_POST else "")
 	if error!=OK:last_error="No se pudo iniciar la conexión con Ollama.";return {}
@@ -68,7 +69,7 @@ func _exchange(path: String, payload: Dictionary, seconds: float, method: HTTPCl
 # HTTPClient is polled only during active generation, on a short timer.
 # The connection is loopback-only and no redirect is ever followed.
 func _stream_exchange(payload: Dictionary,seconds: float,started: int) -> Dictionary:
-	if waiting:last_error="Hay una petición local en curso.";return {}
+	if waiting:return {}
 	waiting=true;stream_cancelled=false
 	stream_client=HTTPClient.new()
 	stream_client.blocking_mode_enabled=false
@@ -199,6 +200,7 @@ func _content(model: String,system: String,history: Array,format_value={},progre
 	return value.message.content.strip_edges().left(8000)
 
 func models() -> Array:
+	if waiting:return []
 	var data=await _exchange("/api/tags",{},3.0,HTTPClient.METHOD_GET)
 	var result=[]
 	if data.get("models") is Array:
@@ -230,6 +232,7 @@ static func decode(content: String) -> Dictionary:
 	return value
 
 func converse(model: String,context: Dictionary,history: Array) -> Dictionary:
+	if waiting:return {}
 	var instructions="You are a Terranti villager. Reply in "+("English" if Language.locale=="en" else "Spanish")+", in character, in 1–2 brief sentences (max 30 words). Discuss any topic naturally. Use the facts. Infer intent; greetings and questions use neutral. Propose one action only if requested. Use follow for a short walk, join_party or leave_party for expeditions, ask_favor when asked what help you need. Never claim an action happened; game outcomes in history are authoritative. Use none if just chatting. Job only for work: food, wood, stone, hunt, fish, build, research; otherwise empty. Do not invent facts. Facts: "+JSON.stringify(context)
 	var raw=await _content(model,instructions,history,SCHEMA,true)
 	var decoded=decode(raw)
@@ -237,6 +240,7 @@ func converse(model: String,context: Dictionary,history: Array) -> Dictionary:
 	return decoded
 
 func converse_foreign(model: String,context: Dictionary,history: Array) -> String:
+	if waiting:return ""
 	var instructions="You are a resident of a foreign settlement in Terranti. Reply in "+("English" if Language.locale=="en" else "Spanish")+", in character, at most 30 words. Discuss topics naturally using the facts. Your occupation is background, not an executable order. A parent marked parent_present=false is no longer in the census; do not assume why. Do not promise trades, resources, travel, violence, treaties or other game actions. You cannot execute actions. Facts: "+JSON.stringify(context)
 	var schema={"type":"object","additionalProperties":false,"required":["reply"],"properties":{"reply":{"type":"string"}}}
 	var raw=await _content(model,instructions,history,schema,true)
@@ -247,6 +251,7 @@ func converse_foreign(model: String,context: Dictionary,history: Array) -> Strin
 	return ""
 
 func prepare(model: String) -> bool:
+	if waiting:return false
 	# One real, structured test loads the same context size used by gameplay.
 	# It never receives player data and does not apply game actions.
 	var previous_timeout=response_timeout

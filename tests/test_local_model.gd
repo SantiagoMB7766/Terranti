@@ -35,6 +35,20 @@ func run():
  check(action.get("action",{}).get("type")=="follow","Structured language output proposes a validated game action")
  check(request.metrics.has("first_content_duration") and request.metrics.first_content_duration>0 and request.metrics.wall_duration>=request.metrics.first_content_duration,"Streaming measures first content separately from full response")
  check(action.get("reply")=="Puedo caminar contigo, sí.","Fragmented UTF-8 reply is assembled before JSON validation")
+ var probe={"ran":false,"unchanged":false}
+ create_timer(0.05).timeout.connect(func():
+  probe.ran=true
+  var old_metrics=request.metrics.duplicate(true);var old_error=request.last_error
+  var old_timeout=request.response_timeout
+  var busy=request.waiting
+  var nested=await request.converse("structured",{},history)
+  var names=await request.models()
+  var foreign_reply=await request.converse_foreign("foreign",{},history)
+  var preparation=await request.prepare("structured")
+  probe.unchanged=busy and nested.is_empty() and names.is_empty() and foreign_reply.is_empty() and not preparation and request.metrics==old_metrics and request.last_error==old_error and request.response_timeout==old_timeout and request.waiting)
+ action=await request.converse("chunked",{},history)
+ check(action.get("reply")=="Puedo caminar contigo, sí." and action.get("action",{}).get("type")=="follow","HTTP/1.1 chunked transfer assembles the validated response")
+ check(probe.ran and probe.unchanged and not request.waiting,"Concurrent calls cannot overwrite active exchange state")
  action=await request.converse("good",{},history)
  check(action.is_empty(),"Plain prose cannot masquerade as a valid game action")
  action=await request.converse("unfinished",{},history)
