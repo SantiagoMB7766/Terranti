@@ -120,7 +120,16 @@ func run():
 				if Planet._leg(sim,a.id,b.id)!=reference_leg(era,a,b):equivalent=false
 				cases+=1
 	check(equivalent,"Cached geographic edges match all "+str(cases)+" uncached reference edges")
-	check(Planet._distances.size()==countries.size()*countries.size(),"Geographic cache has a fixed numeric memory bound")
+	check(Planet._distances.size()==countries.size()*countries.size() and Planet._edge_access.size()==Planet._distances.size(),"Geographic cache and access flags have fixed numeric memory bounds")
+	# Check transitions in reverse too: a maritime edge cached at era 8 must
+	# remain forbidden when starting a new land-only story.
+	sim.s.era=0
+	var earlier=true
+	for a in countries:
+		for b in countries:
+			if Planet._leg(sim,a.id,b.id)!=reference_leg(0,a,b):earlier=false
+	check(earlier,"Warm maritime cache respects a return to land-only navigation")
+	sim.s.era=8
 	check(Planet._leg(sim,"ESP","INVALID")==INF,"Unknown region cannot enter the route network")
 	# Warm-cache comparison is diagnostic only; CI timing is not a pass threshold.
 	var start=Time.get_ticks_usec()
@@ -138,5 +147,5 @@ func run():
 			if is_finite(distance):cached_sum+=distance
 	var cached_us=Time.get_ticks_usec()-start
 	check(original_sum==cached_sum,"Benchmark preserves exact total edge distance")
-	print("ATLAS_EDGE_BENCHMARK uncached_us=%d cached_us=%d numeric_bytes=%d" % [uncached_us,cached_us,Planet._distances.size()*8])
+	print("ATLAS_EDGE_BENCHMARK uncached_us=%d cached_us=%d numeric_bytes=%d" % [uncached_us,cached_us,Planet._distances.size()*8+Planet._edge_access.size()])
 	print("TERRANTI_ALPHA20_DONE checks=%d failures=%d" % [checks,failures]);quit(1 if failures else 0)
