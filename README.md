@@ -8,7 +8,48 @@ Objetivo comercial: PC y móvil, compra única de 1,99 €. No se ha publicado t
 
 ## Empezar
 
-Abre `project.godot` con Godot 4.7.2 Standard y pulsa F5. El repositorio contiene el proyecto fuente, no instaladores ni ejecutables verificados.
+Abre `project.godot` con Godot 4.7.2 Standard y pulsa F5. El repositorio contiene el proyecto fuente, no instaladores ni ejecutables verificados. La rama `develop` contiene las mejoras integradas; `main` aún no es una versión jugable publicada.
+
+### Ejecutar y actualizar desde Ubuntu/WSL
+
+**Godot instalado en Ubuntu:** necesitas Godot 4 compatible (CI usa 4.7.2), Git y una sesión gráfica WSLg. Primera vez, desde tu carpeta personal:
+
+```bash
+cd ~
+git clone --branch develop https://github.com/SantiagoMB7766/Terranti.git
+cd Terranti
+godot --headless --path . --editor --import &&
+godot --path .
+```
+
+Actualizaciones posteriores, con el juego cerrado:
+
+```bash
+cd ~/Terranti
+git pull --ff-only origin develop &&
+godot --headless --path . --editor --import &&
+godot --path .
+```
+
+Sustituye `godot` por `godot4` o la ruta del ejecutable si corresponde. No se instala Godot ni se descargan modelos automáticamente.
+
+**Godot instalado solo en Windows (recomendado si Ollama también está en Windows):** utiliza desde Ubuntu la carpeta de tu clon de GitHub Desktop, situada bajo `/mnt/c/`. Ajusta ambas rutas una sola vez; son ejemplos, no rutas detectadas en tu equipo.
+
+```bash
+cd "/mnt/c/Users/TU_USUARIO/Documents/GitHub/Terranti"
+GODOT="/mnt/c/ruta/a/Godot_v4.7.2-stable_win64.exe"
+git switch develop &&
+git pull --ff-only origin develop &&
+"$GODOT" --path "$(wslpath -w "$PWD")" --editor
+```
+
+Pulsa F5 cuando termine de importar recursos. Para jugar sin abrir el editor, después de haber importado:
+
+```bash
+"$GODOT" --path "$(wslpath -w "$PWD")"
+```
+
+Si ya clonaste el proyecto con GitHub Desktop, no hace falta volver a clonarlo. No uses `git reset --hard`, ni borres archivos locales para actualizar: si Git detecta cambios incompatibles, detente. Godot nativo de Windows conserva las partidas de Windows y accede al Ollama de Windows en localhost; Godot Linux utiliza datos de usuario distintos y no necesariamente comparte el localhost del anfitrión. No expongas Ollama en la red. Más información: [CLI de Godot](https://docs.godotengine.org/en/stable/tutorials/editor/command_line_tutorial.html) e [interoperabilidad WSL](https://learn.microsoft.com/es-es/windows/dev-environment/wsl-interop).
 
 - WASD, flechas, mando o clic para caminar; selecciona habitantes para hablar.
 - Vida permite recolectar, talar, picar, pescar, cazar, descansar y cambiar la apariencia.
@@ -64,7 +105,7 @@ Para verificar con Python 3 y el motor instalado:
 
     python3 tools/verify.py --long --godot /ruta/a/godot
 
-En Windows se puede usar `py -3 tools/verify.py --long --godot "C:\\ruta\\godot_console.exe"`. Omitir `--long` ejecuta la batería corta. Las pruebas de protocolo no requieren un modelo real. El verificador Python aísla los datos de usuario. Los registros históricos documentaban 893 comprobaciones satisfactorias en la 0.18; no se extrapolan a la versión actual. La 0.21 añade pruebas alpha21–alpha26; falta ejecutarlas con el motor, probar Ollama real, verificar rendimiento, dispositivos y exportaciones. Los presets Windows y Android no son instaladores certificados. La importación inicial de GitHub está en el commit 4f6c761; se comprobó una muestra de archivos, no una auditoría exhaustiva.
+En Windows se puede usar `py -3 tools/verify.py --long --godot "C:\\ruta\\godot_console.exe"`. Omitir `--long` ejecuta la batería corta. Las pruebas de protocolo no requieren un modelo real. El verificador Python aísla los datos de usuario. Los registros históricos documentaban 893 comprobaciones satisfactorias en la 0.18; no se extrapolan a la versión actual. La batería corta de la 0.21, incluidas alpha21–alpha26, ya se ejecuta en CI; falta probar Ollama real, la batería larga, rendimiento, dispositivos y exportaciones. Los presets Windows y Android no son instaladores certificados. La importación inicial de GitHub está en el commit 4f6c761; se comprobó una muestra de archivos, no una auditoría exhaustiva.
 
 ## Historial resumido
 
@@ -90,7 +131,7 @@ En Windows se puede usar `py -3 tools/verify.py --long --godot "C:\\ruta\\godot_
 | 0.19 | Encargos, incorporación al grupo por diálogo, resultados reales, memoria por generación y seguimiento al regresar. |
 | 0.20 | Rutas mundiales, delegaciones, reservas extranjeras, tributos, crónica y corrección de misiones duplicadas. |
 | 0.21 | Recuperación de partidas, cachés de rutas, filtro de viajeros, censo y planos extranjeros, visita física, comercio presencial, movimiento y conversación individual. |
-| Posterior a 0.21 | Importación en GitHub, bloqueo de redirecciones HTTP, aislamiento de pruebas, gitignore, documentación unificada e índice de habitantes extranjeros para consultas directas; búsqueda de proximidad sin raíces cuadradas; producción extranjera estacional con consumo, respuesta a escasez y penalización de guerra. Los parámetros económicos son iniciales y requieren equilibrio en ejecución. Se retiran lanzadores y verificadores duplicados y se conserva un único verificador multiplataforma en tools. Añadidas comprobación estática sin motor, captura visual explícita y protocolo autónomo de ramas y PR. La ejecución con motor sigue pendiente. |
+| Posterior a 0.21 | Importación en GitHub, bloqueo de redirecciones HTTP, aislamiento de pruebas, gitignore, documentación unificada e índice de habitantes extranjeros para consultas directas; búsqueda de proximidad sin raíces cuadradas; producción extranjera estacional con consumo, respuesta a escasez y penalización de guerra. Los parámetros económicos son iniciales y requieren equilibrio en ejecución. Se retiran lanzadores y verificadores duplicados y se conserva un único verificador multiplataforma en tools. Añadidas comprobación estática sin motor, captura visual explícita y protocolo autónomo de ramas y PR. CI operativo, correcciones de persistencia, comercio dinámico, familias extranjeras y optimización del atlas integrados. |
 
 El detalle de las versiones y los documentos anteriores permanece en el historial de Git; no duplicarlo en nuevos archivos de cambios.
 
@@ -112,9 +153,11 @@ Para comprobar sin motor: `python3 tools/verify.py --static-only`. Para capturas
 
 **Familias extranjeras en desarrollo:** el censo registra como máximo un progenitor vivo por persona; los niños iniciales y nuevos nacimientos reciben un vínculo determinista si hay un adulto con diferencia de edad adecuada. Se conserva al guardar, se eliminan vínculos de fallecidos, se muestran hijos y hermanos derivados y se incluye contexto familiar acotado en Ollama. Las partidas anteriores se migran sin crear habitantes adicionales. No es aún una genealogía completa: faltan parejas, dos progenitores, ascendencia fallecida y decisiones reproductivas individuales. Regresiones superadas en la ejecución 47683029716; PR #3 integrado en develop.
 
-**Optimización del atlas en desarrollo:** distancias geográficas calculadas bajo demanda y conservadas en una matriz Float64 acotada (177 × 177 × 8 bytes = 250.632 bytes de datos), rechazo temprano de conexiones terrestres imposibles, rutas y destinos inalcanzables memoizados por red y tecnología. Se conserva el orden de Dijkstra y se protege la caché de mutaciones externas. El día simulado comparte el cálculo de la fase estacional; el mapa reutiliza su rectángulo de proyección por dibujo. Se añaden comparación exhaustiva con la regla anterior, diagnóstico temporal y pruebas de invalidación. Pendiente de CI; no afirmar ganancias de tiempo sin medir.
+**Optimización del atlas en desarrollo:** distancias geográficas calculadas bajo demanda y conservadas en una matriz Float64 acotada (177 × 177 × 8 bytes = 250.632 bytes de datos), rechazo temprano de conexiones terrestres imposibles, rutas y destinos inalcanzables memoizados por red y tecnología. Se conserva el orden de Dijkstra y se protege la caché de mutaciones externas. El día simulado comparte el cálculo de la fase estacional; el mapa reutiliza su rectángulo de proyección por dibujo. Se añaden comparación exhaustiva con la regla anterior, diagnóstico temporal y pruebas de invalidación. CI 47684858109 correcto y PR #4 integrado; no se ha recuperado una medición comparativa de tiempos de sus diagnósticos.
 
-**Siguiente paso concreto:** comprobar la equivalencia del atlas y sus diagnósticos; medir tiempos y memoria de las pruebas largas, revisar el panel lateral móvil y ampliar el modelo familiar con parejas y genealogía histórica. Relacionar después los oficios extranjeros con producción real sin duplicar las reservas.
+**Eficiencia de ejecución en revisión:** índice de identidades durante el paso de movimiento, construido junto al índice espacial y descartado al terminar; la búsqueda dentro del paso pasa de O(n) a O(1) en promedio. Traducción con revisión de idioma, sin escrituras de texto y metadatos cuando no cambian, reutilización de expresión regular y supresión del recorrido periódico en español. Se incluyen regresiones de cambios dinámicos, selección de idioma y personajes viajeros. CI pendiente; no se han medido todavía tiempos y memoria globales.
+
+**Siguiente paso concreto:** verificar estas regresiones y medir rendimiento de partidas largas; mejorar panel lateral móvil, contraste y distribución de las fichas; después ampliar parejas y genealogía histórica y vincular oficios extranjeros con producción real. Los comandos de ejecución para Windows/WSL están en Empezar.
 
 Consolidar inicio, controles, legibilidad y rendimiento antes de sumar complejidad. Profundizar economía y oficios extranjeros con producción reconciliada, familias y linajes persistentes, mercados y precios, movimiento y rutas físicas, colonización, fauna y ganadería individual. Ampliar suministros, formaciones, portones y asedios, conectando campañas estratégicas con enfrentamientos locales. Dar contenido específico a cada edad (infraestructura antigua, gremios medievales, navegación moderna, industria y redes contemporáneas). Mejorar arte por época, animaciones, sonidos, equilibrio y traducciones. Validar la experiencia de una campaña larga, Windows y Android; iOS y distribución de modelos locales quedan pendientes. No presentar el atlas como un planeta continuo ni los perfiles extranjeros como una economía laboral completa.
 

@@ -41,6 +41,7 @@ var combat_clock = 0.0
 var resource_cache = {}
 var road_cells = {}
 var spatial = {}
+var step_people = {}
 var spatial_active = false
 var planet_network_key=""
 var planet_network_cache={}
@@ -58,7 +59,7 @@ const CIVIL_JOBS = ["Recolector","Leñador","Cantero","Agricultor","Constructor"
 
 func create(clan: String, king_name: String, look: Dictionary, lon: float, lat: float, difficulty: int = 1, seed_value: int = 724187) -> Dictionary:
 	rng.seed = seed_value
-	movement_time=0.0;combat_clock=0.0;spatial_active=false;spatial.clear();road_cells.clear()
+	movement_time=0.0;combat_clock=0.0;spatial_active=false;spatial.clear();step_people.clear();road_cells.clear()
 	var region = Geo.describe(lon,lat)
 	s = {"format":"genesis-linajes","version":1,"seed":seed_value,"rng":0,"month":0,"chapter":1,"region":region,"difficulty":difficulty,"clan":clan.strip_edges().left(32),"player":1,"house":1,"next_id":1,"next_building":1,"terrain":[],"agents":[],"buildings":[],"families":[],"relations":[],"events":[],"memorial":[],"resources":{"food":100.0,"wood":75.0,"stone":40.0,"knowledge":0.0},"legitimacy":75.0,"heir":0,"era":0,"pending":{},"next_event":3,"last_coup":-99,"stats":{"births":0,"deaths":0,"decisions":0,"succession":0,"battles":0},"objective":posmod(seed_value,5),"milestones":0,"tax_level":1,"last_tax_change":-12,"personal_food":0.0,"last_job":-1,"tutorial":true,"exiled":false,"support":0.0,"ruler":1,"war_order":"Avanzar","campaign_target":0,"last_training":-12,"completed_objectives":[],"social":{},"requests":{},"last_wage":-1}
 	s["guide_flags"]=0
@@ -163,6 +164,7 @@ func _person(house: int, age: float, role: String, pos: Vector2) -> Dictionary:
 	var a = {"id":id,"name":possible_names[rng.randi_range(0,possible_names.size()-1)],"house":house,"age":age,"role":role,"look":appearance,"x":pos.x,"y":pos.y,"health":100.0,"hunger":rng.randf_range(8,30),"energy":rng.randf_range(65,100),"mood":rng.randf_range(65,85),"loyalty":rng.randf_range(60,95),"traits":[rng.randf(),rng.randf(),rng.randf(),rng.randf()],"skills":[rng.randf()*2,rng.randf()*2,rng.randf()*2,rng.randf()*2],"parents":[],"children":[],"partner":0,"royal":false,"generation":1,"task":"Observar","reason":"Conoce su entorno.","target":[pos.x,pos.y],"path":[],"pi":0,"carry":{"food":0.0,"wood":0.0,"stone":0.0},"work":0.0,"memories":[],"next_think":0.0,"thoughts":[],"friend":0,"last_birth":-60,"last_talk":-1,"raid":0,"morale":80.0+rng.randf()*20.0,"equipment":0,"former_role":"Recolector","ambition":rng.randf(),"bond":rng.randf_range(35,65)}
 	a["mind"]=Mind.fresh(a, int(s.month))
 	s.agents.append(a)
+	if spatial_active:step_people[id]=a
 	return a
 
 func _safe_spawn(pos: Vector2) -> Vector2:
@@ -195,7 +197,8 @@ func home(house: int = 1) -> Vector2:
 	return Vector2(20.5,24.5)
 
 func person(id: int) -> Dictionary:
-	for a in s.agents:
+	if spatial_active:return step_people.get(id,{})
+	for a in s.get("agents",[]):
 		if int(a.id)==id: return a
 	return {}
 
@@ -579,7 +582,7 @@ func advance_movement(dt: float):
 	Dialogue.tick(self,dt)
 	Manual.tick(self,dt)
 	Research.tick(self,dt)
-	spatial_active=false
+	spatial_active=false;step_people.clear()
 	# Cleanup and conquest checks run at combat frequency, not every rendered frame.
 	if combat_clock==0:
 		_update_sieges(0.7)
@@ -652,8 +655,9 @@ func _rebuild_roads():
 		if b.kind=="road" and b.progress>=1:road_cells[Vector2i(int(b.x),int(b.y))]=true
 
 func _index_spatial():
-	spatial.clear()
+	spatial.clear();step_people.clear()
 	for a in s.agents:
+		step_people[int(a.id)]=a
 		if Planet.away(self,int(a.id)):continue
 		var cell=Vector2i(floori(float(a.x)/8.0),floori(float(a.y)/8.0))
 		if not spatial.has(cell):spatial[cell]=[]
@@ -885,6 +889,7 @@ func _cleanup():
 						if adult.house==s.house and adult.age>=18 and adult.health>0:s.regent=int(adult.id);break
 					log_event("El consejo establece una regencia hasta que "+successor.name+" cumpla dieciséis años.","succession")
 		s.agents.erase(a)
+		step_people.erase(int(a.id))
 	if absent_ruler:_replace_external_ruler()
 	if not dead.is_empty():
 		for family in s.families:
@@ -1855,7 +1860,7 @@ func restore(raw) -> bool:
 			for i in range(a[field].size()):a[field][i]=int(a[field][i])
 		Mind.ensure(a,int(s.month))
 	rng.state=int(s.get("rng",s.seed))
-	movement_time=0;combat_clock=0;spatial_active=false;spatial.clear()
+	movement_time=0;combat_clock=0;spatial_active=false;spatial.clear();step_people.clear()
 	_init_economy()
 	_rebuild_nav()
 	Civ.ensure(self);Craft.ensure(self);Society.ensure(self);Frontiers.ensure(self);Clock.ensure(self);Dialogue.ensure(self);Planet.ensure(self);Fauna.ensure(self);Research.ensure(self)

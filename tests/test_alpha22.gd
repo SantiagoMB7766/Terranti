@@ -56,4 +56,14 @@ func run():
 			var key=sim._bond_key(traveller,int(resident.id))
 			if sim.s.bonds.get(key,0)!=before.get(key,0):unchanged=false
 	check(unchanged,"Monthly local encounters never connect distant travellers to residents")
+	sim._index_spatial();sim.spatial_active=true
+	var same=true
+	for resident in sim.s.agents:
+		if not is_same(sim.person(int(resident.id)),resident):same=false
+	check(same and sim.step_people.size()==sim.s.agents.size(),"Step index preserves all identities including travellers")
+	check(sim.person(999999999).is_empty(),"Unknown identity returns empty in indexed mode")
+	sim.spatial_active=false;sim.step_people.clear()
+	check(sim.person(id)==a and Sim.new().person(1).is_empty(),"Outside steps, direct lookup and empty simulation remain safe")
+	sim.advance_movement(0.1)
+	check(sim.step_people.is_empty() and not sim.spatial_active,"Transient identity index is released after each movement step")
 	print("TERRANTI_ALPHA22_DONE checks=%d failures=%d" % [checks,failures]);quit(1 if failures else 0)

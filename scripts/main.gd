@@ -1317,8 +1317,11 @@ func _notify(text: String):
 	toast.text=text;toast_time=5.0;toast_panel.show()
 
 func _process(dt):
-	language_clock+=dt
-	if language_clock>=0.2:language_clock=0;Language.refresh(self)
+	# Spanish is the canonical UI language. Explicit locale switches still
+	# refresh the entire tree; only English needs periodic dynamic translation.
+	if Language.locale=="en":
+		language_clock+=dt
+		if language_clock>=0.2:language_clock=0;Language.refresh(self)
 	if toast_time>0:
 		toast_time-=dt
 		if toast_time<=0:toast.text="";toast_panel.hide()

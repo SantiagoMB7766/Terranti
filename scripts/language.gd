@@ -6,10 +6,15 @@ static var cache={}
 static var patterns=[]
 static var upper_catalog={}
 static var lower_catalog={}
+static var token_regex=RegEx.new()
+static var revision=0
 
 static func use(code: String):
-	locale="en" if code=="en" else "es";cache.clear();TranslationServer.set_locale(locale)
+	var next_locale="en" if code=="en" else "es"
+	if next_locale!=locale or catalog.is_empty():
+		locale=next_locale;revision+=1;cache.clear();TranslationServer.set_locale(locale)
 	if catalog.is_empty():
+		token_regex.compile("%[0-9.+-]*[sdf]")
 		catalog=JSON.parse_string(FileAccess.get_file_as_string("res://data/en.json"))
 		for source in catalog:
 			upper_catalog[str(source).to_upper()]=str(catalog[source]).to_upper()
@@ -39,9 +44,8 @@ static func text(value: String) -> String:
 			if match_value==null:continue
 			result=pattern[1];var args=[]
 			for i in range(1,match_value.get_group_count()+1):args.append(text(match_value.get_string(i)))
-			var token=RegEx.new();token.compile("%[0-9.+-]*[sdf]")
 			for arg in args:
-				var found=token.search(result)
+				var found=token_regex.search(result)
 				if found!=null:result=result.substr(0,found.get_start())+arg+result.substr(found.get_end())
 			result=result.replace("%%","%")
 			break
@@ -57,11 +61,13 @@ static func text(value: String) -> String:
 
 static func _property(node,property: String):
 	var actual=str(node.get(property));var key="lang_"+property
-	var state=node.get_meta(key,{"source":actual,"last":actual})
-	if actual!=state.last:state.source=actual
+	var state=node.get_meta(key,{})
+	if not state.is_empty() and actual==state.last and int(state.get("revision",-1))==revision:return
+	if state.is_empty():state={"source":actual,"last":actual}
+	elif actual!=state.last:state.source=actual
 	var translated=text(state.source)
 	if actual!=translated:node.set(property,translated)
-	state.last=translated;node.set_meta(key,state)
+	state.last=translated;state.revision=revision;node.set_meta(key,state)
 
 static func refresh(node):
 	if node is Label or (node is Button and not node is OptionButton):_property(node,"text")
@@ -70,7 +76,11 @@ static func refresh(node):
 	if node is Control and not node.tooltip_text.is_empty():_property(node,"tooltip_text")
 	if node is OptionButton:
 		for i in range(node.item_count):
-			var key="lang_item_"+str(i);var actual=node.get_item_text(i);var state=node.get_meta(key,{"source":actual,"last":actual})
-			if actual!=state.last:state.source=actual
-			state.last=text(state.source);node.set_item_text(i,state.last);node.set_meta(key,state)
+			var key="lang_item_"+str(i);var actual=node.get_item_text(i);var state=node.get_meta(key,{})
+			if not state.is_empty() and actual==state.last and int(state.get("revision",-1))==revision:continue
+			if state.is_empty():state={"source":actual,"last":actual}
+			elif actual!=state.last:state.source=actual
+			state.last=text(state.source);state.revision=revision
+			if actual!=state.last:node.set_item_text(i,state.last)
+			node.set_meta(key,state)
 	for child in node.get_children():refresh(child)
