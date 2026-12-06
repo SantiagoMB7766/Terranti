@@ -1,5 +1,6 @@
 extends HTTPRequest
 const Language=preload("res://scripts/language.gd")
+const Checks=preload("res://scripts/state_checks.gd")
 const ACTIONS=["none","follow","stop","rest","work","share_food","join_party","leave_party","ask_favor"]
 const JOBS={"food":"Recolector","wood":"Leñador","stone":"Cantero","hunt":"Cazador","fish":"Pescador","build":"Constructor","research":"Sabio"}
 const SCHEMA={"type":"object","additionalProperties":false,"required":["reply","intent","action"],"properties":{"reply":{"type":"string"},"intent":{"type":"string","enum":["neutral","insult","apology","praise"]},"action":{"type":"object","additionalProperties":false,"required":["type","job"],"properties":{"type":{"type":"string","enum":ACTIONS},"job":{"type":"string","enum":["","food","wood","stone","hunt","fish","build","research"]}}}}}
@@ -85,6 +86,7 @@ func _read_stream(payload: Dictionary,seconds: float,started: int) -> Dictionary
 	var deadline=started+int(seconds*1000000.0)
 	var sent=false;var headers_read=false;var received=0
 	var pending=PackedByteArray()
+	var scanned=0
 	var content=""
 	var parser=JSON.new()
 	while not stream_cancelled and Time.get_ticks_usec()<deadline:
@@ -107,11 +109,14 @@ func _read_stream(payload: Dictionary,seconds: float,started: int) -> Dictionary
 				received+=chunk.size()
 				if received>STREAM_MAX_BYTES:
 					last_error="Ollama devolvió datos no válidos.";return {}
+				# Scan only newly received bytes (or bytes after a consumed line).
+				# Compact the buffer once per chunk, rather than once per record.
 				pending.append_array(chunk)
-				var newline=pending.find(10)
+				var consumed=0
+				var newline=pending.find(10,scanned) if scanned<pending.size() else -1
 				while newline>=0:
-					var line=pending.slice(0,newline).get_string_from_utf8().strip_edges()
-					pending=pending.slice(newline+1)
+					var line=pending.slice(consumed,newline).get_string_from_utf8().strip_edges()
+					consumed=newline+1
 					if not line.is_empty():
 						if parser.parse(line)!=OK or not parser.data is Dictionary:
 							last_error="Ollama devolvió datos no válidos.";return {}
@@ -128,7 +133,9 @@ func _read_stream(payload: Dictionary,seconds: float,started: int) -> Dictionary
 						if row.done:
 							row.message.content=content
 							return row
-					newline=pending.find(10)
+					newline=pending.find(10,consumed) if consumed<pending.size() else -1
+				if consumed>0:pending=pending.slice(consumed)
+				scanned=pending.size()
 			elif headers_read and status in [HTTPClient.STATUS_CONNECTED,HTTPClient.STATUS_DISCONNECTED]:
 				last_error="El modelo no devolvió una respuesta válida. Prueba otro modelo.";return {}
 		if status in [HTTPClient.STATUS_CANT_RESOLVE,HTTPClient.STATUS_CANT_CONNECT,HTTPClient.STATUS_CONNECTION_ERROR,HTTPClient.STATUS_TLS_HANDSHAKE_ERROR,HTTPClient.STATUS_DISCONNECTED]:
@@ -192,12 +199,12 @@ func _content(model: String,system: String,history: Array,format_value={},progre
 	if value.is_empty():return ""
 	for key in ["total_duration","load_duration","prompt_eval_duration","prompt_eval_count","eval_duration","eval_count"]:
 		var number=value.get(key,0)
-		metrics[key]=float(number) if number is float or number is int else 0.0
+		metrics[key]=float(number) if Checks.number(number) and number>=0 else 0.0
 	if not value.get("message") is Dictionary or not value.message.get("content") is String:last_error="El modelo no devolvió texto.";return ""
 	# Some older local servers omit done; an explicit false is never complete.
 	if value.has("done") and value.done!=true:last_error="El modelo no devolvió una respuesta válida. Prueba otro modelo.";return ""
-	if value.get("done_reason","")=="length":last_error="La respuesta del modelo alcanzó el límite de longitud.";return ""
-	return value.message.content.strip_edges().left(8000)
+	if value.get("done_reason","")=="length" or value.message.content.length()>STREAM_MAX_CONTENT:last_error="La respuesta del modelo alcanzó el límite de longitud.";return ""
+	return value.message.content.strip_edges()
 
 func models() -> Array:
 	if waiting:return []
