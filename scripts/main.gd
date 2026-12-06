@@ -1979,6 +1979,22 @@ func _foreign_journey():
 		_button(content,"Emprender regreso",func():_notify(Districts.Visit.begin_return(sim));_close_dialog();paused=false;_sync_district(),true)
 	_button(content,"Continuar viaje" if not Districts.Visit.arrived(sim) else "Seguir caminando",func():_close_dialog();paused=false,true)
 
+# Use the same portrait cache as the world. The header is constructed only
+# when the player opens a resident card or chat, not every frame.
+func _foreign_identity_header(content: VBoxContainer,row: Dictionary,profile: Dictionary):
+	var line=_hbox(content,12)
+	var face=TextureRect.new()
+	face.name="ForeignPortrait"
+	face.texture=Portrait.texture(row.look,false,int(profile.age)<16,0,int(Districts.Visit.host(sim).era))
+	face.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+	face.custom_minimum_size=Vector2(56,74);face.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	face.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	line.add_child(face)
+	var identity=_vbox(line,3);identity.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	_paragraph(identity,str(profile.name),24,GOLD,true)
+	_paragraph(identity,"%d años · %s" % [int(profile.age),profile.clan],15,TEXT)
+	_paragraph(identity,"%s · %s" % [profile.role,profile.trait],14,MUTED)
+
 func _foreign_resident(id: int):
 	var row=Districts.Visit.resident(sim,id)
 	if row.is_empty():return
@@ -1987,14 +2003,10 @@ func _foreign_resident(id: int):
 		if _walk_to(point):_notify("Caminas hacia el habitante. Selecciónalo de nuevo al llegar.")
 		return
 	var content=_dialog("Habitante extranjero",520)
-	var v=Districts.Visit.state(sim);var clan=Districts.Visit.host(sim)
-	_paragraph(content,str(row.person[2]),24,GOLD,true)
-	_paragraph(content,"%d años · %s" % [Planet.Settlement.age(row.person,Clock.day(sim)),clan.name],15,TEXT)
-	_paragraph(content,Planet.Settlement.identity(v.target,int(v.clan),row.person),13,MUTED)
-	_paragraph(content,"Alimentos: %.0f · Madera: %.0f" % [float(clan.food),Planet.timber_stock(clan)],15,TEXT)
-	var profile=ForeignDialogue.profile(sim,id)
-	_paragraph(content,"%s · %s" % [profile.role,profile.trait],15,TEXT)
-	var family=Planet.Settlement.family(clan.settlement,id)
+	var clan=Districts.Visit.host(sim)
+	var profile=ForeignDialogue.profile(sim,id,true)
+	_foreign_identity_header(content,row,profile)
+	var family=profile.family
 	_section(content,"Familia")
 	if not family.partner.is_empty():_paragraph(content,"Pareja: %s" % family.partner,14,TEXT)
 	if not family.parent.is_empty():
@@ -2007,7 +2019,10 @@ func _foreign_resident(id: int):
 	var talk_error=Districts.Visit.conversation_error(sim,id)
 	if talk_error.is_empty():_button(content,"Conversar",func():_foreign_chat(id),true)
 	var error=Districts.Visit.interaction_error(sim,id)
-	if not error.is_empty():_paragraph(content,error,15,GOLD);return
+	if not error.is_empty():
+		_paragraph(content,error,15,GOLD);_button(content,"Seguir caminando",_close_dialog);return
+	_section(content,"Comercio")
+	_paragraph(content,"Alimentos: %.0f · Madera: %.0f" % [float(clan.food),Planet.timber_stock(clan)],15,TEXT)
 	_paragraph(content,"Trueque · los precios dependen de las reservas del clan.",14,MUTED)
 	for buy in ["wood","food"]:
 		var resource=str(buy)
@@ -2029,7 +2044,7 @@ func _foreign_chat(id: int):
 	if not error.is_empty():_notify(error);return
 	var profile=ForeignDialogue.profile(sim,id)
 	var content=_dialog("Conversación · "+str(profile.name),620)
-	_paragraph(content,"%s · %s" % [profile.clan,profile.trait],15,GOLD)
+	_foreign_identity_header(content,Districts.Visit.resident(sim,id),profile)
 	var history=_vbox(content,8)
 	var status=_paragraph(content,"Conversación libre con el modelo local. El comercio se realiza desde la ficha del habitante.",14)
 	var input=LineEdit.new();input.placeholder_text="Escribe a "+str(profile.name)+"…";input.max_length=300;content.add_child(input)
@@ -2073,7 +2088,7 @@ func _foreign_chat(id: int):
 			status.text=Language.text("Ese habitante no está aquí.");return
 		input.clear();autosave_dirty=true;status.text="";render.call();input.grab_focus()
 	send.pressed.connect(submit);input.text_submitted.connect(func(_text):submit.call())
-	_button(content,"Volver",_close_dialog);input.grab_focus()
+	_button(content,"Cerrar conversación",_close_dialog);input.grab_focus()
 
 func _foreign_census(code: String,index: int):
 	var census=Planet.census(sim,code,index)

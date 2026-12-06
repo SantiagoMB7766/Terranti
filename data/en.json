@@ -1058,5 +1058,7 @@
 	"Reduce el historial enviado y libera antes el modelo de la memoria. Puede aumentar la espera al volver a conversar.": "Send less history and release the model from memory sooner. Returning to a conversation may take longer.",
 	"Espera %.1f s · Motor %.1f s · Carga %.1f s · Contexto %.1f s · %.1f tokens/s": "Wait %.1f s · Engine %.1f s · Load %.1f s · Context %.1f s · %.1f tokens/s",
 	"Modelo preparado. Espera %.1f s · Motor %.1f s · Carga %.1f s · Contexto %.1f s · %.1f tokens/s": "Model ready. Wait %.1f s · Engine %.1f s · Load %.1f s · Context %.1f s · %.1f tokens/s",
-	"Progenitor que ya no reside aquí: %s": "Recorded parent no longer living here: %s"
+	"Progenitor que ya no reside aquí: %s": "Recorded parent no longer living here: %s",
+	"%d años · %s": "Age %d · %s",
+	"Cerrar conversación": "Close conversation"
 }
