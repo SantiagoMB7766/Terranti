@@ -1,0 +1,162 @@
+extends SceneTree
+const Sim=preload("res://scripts/simulation.gd")
+const Clock=preload("res://scripts/game_clock.gd")
+const Planet=preload("res://scripts/planet.gd")
+const Dialogue=preload("res://scripts/social_dialogue.gd")
+const Fauna=preload("res://scripts/fauna.gd")
+const Manual=preload("res://scripts/manual_work.gd")
+const Art=preload("res://scripts/building_art.gd")
+var checks=0
+var failures=0
+func _initialize():call_deferred("run")
+func check(value: bool,label: String):
+ checks+=1
+ if value:print("PASS: "+label)
+ else:failures+=1;printerr("FAIL: "+label)
+func fresh(seed: int=59173):
+ var sim=Sim.new();sim.create("Clan del Roble","Aren",{"skin":1,"hair":0,"style":0,"beard":0,"cloth":0},-3.7,40.4,1,seed);return sim
+func json_copy(value):return JSON.parse_string(JSON.stringify(value))
+func run():
+ var sim=fresh();var age=float(sim.player().age)
+ Clock.advance(sim,Clock.DAY_SECONDS*7)
+ check(Clock.day(sim)==7,"The weekly calendar boundary advances exactly seven days")
+ check(sim.s.month==0 and sim.player().age==age,"A week does not age the ruler by months or advance history")
+ check(sim.s.planet.last_day==7,"Daily world ticks reach the same calendar day")
+ var split=fresh()
+ for i in range(360):Clock.advance(split,Clock.DAY_SECONDS*7/360.0)
+ check(absf(sim.s.calendar.seconds-split.s.calendar.seconds)<0.0001 and Clock.day(split)==7,"Calendar speed is independent of frame partition")
+ Clock.advance(sim,Clock.MONTH_SECONDS-Clock.DAY_SECONDS*7)
+ check(sim.s.month==1 and absf(sim.s.calendar.seconds)<0.001,"A month wraps once and preserves the calendar remainder")
+ check(absf(sim.player().age-age-1.0/12)<0.0001,"One month applies one demographic update")
+ sim=fresh();Clock.advance(sim,Clock.DAY_SECONDS*7)
+ check(Clock.day(sim)==7,"The weekly interval remains consistent after resetting")
+ var raw=JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/alpha12_workshop.json"));var migrated=Sim.new()
+ check(migrated.restore(raw),"A real alpha12 workshop save migrates")
+ check(absf(migrated.s.calendar.seconds-Clock.MONTH_SECONDS/2)<0.001 and migrated.s.month==40,"Migration preserves fractional month without ageing")
+ check(migrated.s.crafting.jobs==raw.crafting.jobs,"A reserved crafting job survives the new world and clock")
+ check(migrated.s.agents.size()==raw.agents.size() and migrated.s.buildings.size()==raw.buildings.size(),"Migration preserves the settlement")
+ var again=Sim.new();check(again.restore(json_copy(migrated.s)),"Migrated world restores after JSON serialization")
+ check(Planet.countries().size()==177 and Planet.locate(-3.7,40.4)=="ESP","Geographic data identifies Madrid inside Spain")
+ check(Planet.locate(31.2,29.9)=="EGY" and Planet.locate(151,-33)=="AUS","Geographic lookup reaches Africa and Oceania")
+ check("PRT" in Planet.country("ESP").neighbors and "FRA" in Planet.country("ESP").neighbors,"Land borders connect Spain to Portugal and France")
+ sim=fresh();var clan_count=0;var known=0
+ for r in sim.s.planet.regions.values():
+  clan_count+=r.clans.size()
+  if r.known:known+=1
+ check(clan_count==528 and known==1,"The world has 528 clans and only the origin is discovered")
+ check(sim.s.planet.regions.ESP.clans[0].population==sim._population_of(1),"The initial atlas uses the actual local population")
+ check(sim.s.planet==fresh().s.planet,"World generation is reproducible from the seed")
+ check(sim.s.planet.regions.FRA.clans!=fresh(3179).s.planet.regions.FRA.clans,"A different seed changes foreign clans")
+ check(not Planet.frontier(sim).is_empty() and not Planet.route_error(sim,"AUS").is_empty(),"Initial exploration respects the discovered frontier")
+ var food=sim.s.resources.food;var price=Planet.mission_cost(sim,"PRT")
+ var dispatch=Planet.dispatch(sim,"PRT")
+ check(dispatch.begins_with("La expedición") and sim.s.planet.missions.size()==1,"A frontier expedition can be launched")
+ check(sim.s.resources.food==food-price and price>=8,"An expedition prepays food including travel rations")
+ var mission=sim.s.planet.missions[0];var traveler=sim.person(int(mission.people[0]));var pos=Vector2(traveler.x,traveler.y)
+ var old_progress=sim.s.crafting.jobs.duplicate(true)
+ for i in range(20):sim.advance_movement(0.1)
+ check(Vector2(traveler.x,traveler.y)==pos and Planet.away(sim,int(traveler.id)),"An absent worker does not keep working or moving at home")
+ var load=Sim.new();check(load.restore(json_copy(sim.s)) and Planet.away(load,int(traveler.id)),"An expedition and its participants persist")
+ Planet.tick(load,float(load.s.planet.missions[0].remaining)+1)
+ check(load.s.planet.regions.PRT.known and load.s.planet.missions.is_empty(),"Returning explorers uncover a territory and return their worker")
+ check(not sim.s.planet.regions.PRT.known,"A separate loaded copy does not mutate the original world")
+ var insufficient=fresh();insufficient.s.resources.food=0;var workers=insufficient.s.agents.duplicate(true)
+ check(not Planet.dispatch(insufficient,"PRT").begins_with("La expedición parte") and insufficient.s.agents==workers and insufficient.s.planet.missions.is_empty(),"Insufficient supplies do not take a worker or create a mission")
+ load.s.resources.food=100
+ for c in load.s.planet.regions.PRT.clans:c.attitude=25
+ var result=Planet.diplomacy(load,"PRT",0,"trade");food=load.s.resources.food
+ check(result.begins_with("El acuerdo") and load.s.planet.regions.PRT.clans[0].status=="trade","A discovered clan accepts a paid trade agreement")
+ Planet.diplomacy(load,"PRT",0,"trade")
+ check(load.s.resources.food==food,"Repeating an existing agreement does not charge twice")
+ var wood=load.s.resources.wood;Clock.advance(load,Clock.DAY_SECONDS)
+ check(load.s.resources.wood>wood,"A trade agreement exchanges real resources on a day tick")
+ var remote=load.s.planet.regions.AUS.clans[0];var research=float(remote.knowledge);var remote_pop=int(remote.population)
+ Clock.advance(load,Clock.DAY_SECONDS)
+ check(remote.knowledge>research and not load.s.planet.regions.AUS.known,"Undiscovered clans develop without revealing themselves")
+ var victim=load.s.planet.regions.PRT.clans[1];victim.population=8;victim.fort=0;victim.era=0
+ for a in load.s.agents:
+  if a.house==1 and a.age>=16 and a.id!=load.s.player:a.role="Guardián";a.skills[2]=20;a.equipment=2
+ load.s.resources.food=300;load.s.resources.wood=200
+ result=Planet.dispatch(load,"PRT","campaign",1)
+ check(result.begins_with("La expedición") and victim.status=="war","A foreign campaign deploys real soldiers and declares the conflict")
+ Planet.tick(load,float(load.s.planet.missions[0].remaining)+1)
+ check(victim.owner=="player","A stronger returning campaign can control a foreign territory")
+ var money=float(load.s.resources.food);Planet.dispatch(load,"PRT","campaign",1)
+ check(load.s.resources.food==money and load.s.planet.missions.is_empty(),"An owned territory cannot be attacked or charged again")
+ check(Planet.diplomacy(load,"PRT",1,"fortify").begins_with("El acuerdo") and victim.fort==1,"A conquered territory can be fortified with supplies")
+ sim=fresh();var citizen=sim.s.agents[4];var id=int(citizen.id)
+ check(sim.chat(id,"¿En qué trabajas?").intent=="work","Written questions use the selected resident's actual job")
+ check(sim.chat(id,"Háblame de tu familia").intent=="family","Family questions read the actual family")
+ var answer=sim.chat(id,"Que tengas buen día")
+ check(answer.intent=="unknown" and "¿Qué tienes en mente?" in answer.text,"Basic dialogue invites clarification without claiming general understanding")
+ check(Dialogue.intent("inutilidad")=="unknown" and Dialogue.intent("¡Eres un inútil!")=="insult","Insult recognition respects whole words and accents")
+ citizen.traits[0]=1;citizen.mood=15;citizen.x=sim.player().x+1;citizen.y=sim.player().y
+ var trust=sim.relationship(id);var hp=float(sim.player().health)
+ answer=sim.chat(id,"Eres un idiota")
+ check(answer.hostile and sim.relationship(id)<trust and sim.player().health==hp,"An insult changes trust before a physical reaction")
+ sim.advance_movement(0.1)
+ check(sim.player().health<hp and sim.player().health>=30,"A nearby angry adult reacts physically without an instant lethal attack")
+ sim.chat(id,"Perdón, lo siento")
+ check(not sim.s.dialogue.tensions.has(str(id)),"An apology stops the confrontation")
+ trust=sim.relationship(id)
+ for i in range(20):sim.chat(id,"Perdón")
+ check(sim.relationship(id)==trust,"Repeated apologies cannot generate unlimited trust")
+ var child=sim.person(int(sim.s.heir));child.traits[0]=1;child.mood=0
+ check(not sim.chat(int(child.id),"Idiota").hostile,"Children do not start the adult brawl system")
+ check(sim.s.dialogue.threads[str(id)].size()<=24,"Conversation memory remains bounded")
+ load=Sim.new();check(load.restore(json_copy(sim.s)) and load.s.dialogue==sim.s.dialogue,"Conversation and reactions persist in a real save")
+ check(not Fauna.species(-3.7,40.4,0).has("crocodile") and Fauna.species(31,15,0).has("crocodile"),"Nile crocodiles do not appear in Madrid")
+ check(not Fauna.species(31,30,9).has("crocodile"),"Contemporary lower Nile does not receive crocodiles")
+ check(Fauna.species(20,60,0).has("mammoth") and not Fauna.species(20,60,2).has("mammoth"),"Early northern megafauna disappears from later phases")
+ check(not Fauna.species(174,-41,0).has("kangaroo"),"New Zealand does not inherit Australian kangaroos")
+ check(Fauna.species(140,-25,0)==["kangaroo"],"Australian fauna uses a distinct regional set")
+ for kind in Fauna.SPECIES:check(Fauna.texture(kind)!=null,"Animal sprite exists: "+kind)
+ sim=fresh();var animal=sim.s.fauna.animals[0];sim.player().x=animal.x;sim.player().y=animal.y;sim.player().energy=100
+ sim.s.crafting.stocks["1"].weapons=0
+ food=float(sim.s.resources.food);check(Fauna.hunt(sim,int(animal.id)).begins_with("Necesitas") and sim.s.resources.food==food,"Manual hunting requires manufactured equipment")
+ sim.s.crafting.stocks["1"].weapons=1;var old_count=sim.s.fauna.animals.size()
+ check(Fauna.hunt(sim,int(animal.id)).begins_with("La caza") and sim.s.fauna.animals.size()==old_count-1 and sim.s.resources.food>food,"Hunting removes an actual animal and grants its supplies")
+ check(sim.s.crafting.stocks["1"].weapons==0,"Hunting consumes existing equipment")
+ sim=fresh();sim.s.era=2;sim.generate_building("wall",25,24,1);sim._rebuild_nav()
+ check(not sim.walkable(Vector2(25.5,24.5)),"A finished palisade blocks routes")
+ sim.s.buildings.back().kind="gate";sim._rebuild_nav()
+ check(sim.walkable(Vector2(25.5,24.5)),"A palisade gate preserves passage")
+ check(Art.world_rect("tent",0,Vector2(10,10)).end.y==308,"Building feet use the tile baseline")
+ var rect=Art.resolve("tent",0).region
+ check(rect.end.y<=81,"The floating baked tent shadow is excluded from its anchor")
+ sim=fresh()
+ for corrupt in ["calendar","dialogue","planet","traveler","fauna"]:
+  raw=json_copy(sim.s)
+  match corrupt:
+   "calendar":raw.calendar.seconds=-1
+   "dialogue":raw.dialogue.threads["2"]=[{"who":"alien","text":"x"}]
+   "planet":raw.planet.regions.ESP.clans[0].population=-1
+   "traveler":raw.planet.missions=[{"target":"PRT","kind":"explore","people":[99999],"remaining":20,"clan":0,"supplies":8}]
+   "fauna":raw.fauna.animals[0].x=9999
+  check(not sim.validate(raw),"Corrupt save rejected: "+corrupt)
+ check(sim.validate(json_copy(sim.s)),"A normal current save remains valid")
+ sim=fresh();sim.player().x=27.5;sim.player().y=26.5
+ var stone=float(sim.s.resources.stone);var stamina=float(sim.player().energy)
+ check(Manual.start(sim,"stone").begins_with("Empiezas") and sim.s.resources.stone==stone,"Manual mining starts a timed action without early output")
+ Manual.tick(sim,4)
+ check(sim.s.resources.stone==stone and sim.s.manual_action.progress==4,"Mining needs the complete work interval")
+ load=Sim.new();check(load.restore(json_copy(sim.s)),"A half-finished manual mining action restores")
+ Manual.tick(load,4);var delivered=float(load.s.resources.stone)
+ check(delivered>stone and absf(load.player().energy-stamina+12)<0.0001 and load.s.manual_action.is_empty(),"Finishing the restored action grants resources and charges energy once")
+ Manual.tick(load,8)
+ check(load.s.resources.stone==delivered,"A completed manual action cannot grant resources twice")
+ check(not Manual.start(load,"stone").begins_with("Empiezas"),"Manual work respects its six-hour turn")
+ Clock.advance(load,Clock.DAY_SECONDS/4)
+ check(Manual.start(load,"stone").begins_with("Empiezas"),"A new six-hour turn permits another task")
+ load.player().x-=2;stone=float(load.s.resources.stone);Manual.tick(load,8)
+ check(load.s.manual_action.is_empty() and load.s.resources.stone==stone,"Walking away cancels mining without output")
+ sim=fresh();Planet.dispatch(sim,"PRT");var scout=int(sim.s.planet.missions[0].people[0])
+ sim.chat(scout,"Hola");sim.person(scout).health=0;sim._cleanup()
+ check(sim.s.planet.missions.is_empty() and not sim.s.planet.regions.PRT.known,"A dead explorer cannot discover a region or leave an invalid mission")
+ check(not sim.s.dialogue.threads.has(str(scout)) and sim.validate(json_copy(sim.s)),"Death cleans unreachable conversations and preserves a valid save")
+ sim=fresh();sim.s.era=2;sim.generate_building("wall",25,24,1);var wall=sim.s.buildings.back();wall.progress=0.9
+ sim.player().x=25.5;sim.player().y=25.5;sim.help_construction()
+ check(not sim.walkable(Vector2(25.5,24.5)),"Manual help finishing a wall updates navigation")
+ sim._remove_structure(wall)
+ check(sim.walkable(Vector2(25.5,24.5)),"A removed wall does not leave a ghost route obstacle")
+ print("TERRANTI_ALPHA13_DONE checks=%d failures=%d" % [checks,failures]);quit(0 if failures==0 else 1)

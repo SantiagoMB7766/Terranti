@@ -1,0 +1,106 @@
+extends RefCounted
+const Checks=preload("res://scripts/state_checks.gd")
+const Craft=preload("res://scripts/crafting.gd")
+const SPECIES={
+	"ox":{"name":"Buey de tiro","color":"9d8061","food":8,"hide":3,"shape":"boar"},
+	"bird":{"name":"Ave silvestre","color":"b8b5a0","food":1,"hide":0,"shape":"bird"},
+	"deer":{"name":"Ciervo","color":"b58c61","food":7,"hide":2,"shape":"deer"},
+	"boar":{"name":"Jabalí","color":"786b54","food":6,"hide":2,"shape":"boar"},
+	"wolf":{"name":"Lobo","color":"9d9e90","food":3,"hide":2,"shape":"wolf"},
+	"reindeer":{"name":"Reno","color":"b0a38a","food":7,"hide":3,"shape":"deer"},
+	"mammoth":{"name":"Mamut","color":"806348","food":18,"hide":6,"shape":"elephant"},
+	"gazelle":{"name":"Gacela","color":"c4aa78","food":5,"hide":1,"shape":"deer"},
+	"crocodile":{"name":"Cocodrilo del Nilo","color":"68815e","food":5,"hide":3,"shape":"croc"},
+	"elephant":{"name":"Elefante","color":"9a9b8b","food":16,"hide":5,"shape":"elephant"},
+	"bison":{"name":"Bisonte","color":"7d6048","food":12,"hide":4,"shape":"boar"},
+	"llama":{"name":"Guanaco","color":"b9a078","food":7,"hide":2,"shape":"deer"},
+	"kangaroo":{"name":"Canguro","color":"b18c68","food":5,"hide":2,"shape":"kangaroo"}}
+static var textures={}
+
+static func species(lon: float,lat: float,era: int) -> Array:
+	var result=["bird"]
+	if lon>110 and lon<155 and lat< -10 and lat> -44:result=["kangaroo"]
+	elif lon< -30:
+		result=["reindeer","wolf"] if lat>55 else ["bison","wolf","deer"] if lat>27 else ["llama"] if lat< -20 and lon< -66 or lat< -8 and lon> -80 and lon< -68 else ["deer"]
+	elif lon> -18 and lon<43 and lat<24 and lat> -35:
+		result=["gazelle","elephant"] if lat<16 else ["gazelle"]
+		if lon>27 and lon<38 and lat<23 and lat> -5:result.append("crocodile")
+	elif lon> -12 and lon<145 and lat>=30 and lat<=55:result=["deer","boar","wolf"]
+	elif absf(lat)>55 and lat>0:result=["reindeer","wolf"]
+	if era<=1 and lat>48 and lon> -12 and lon<145:result.append("mammoth")
+	return result
+
+static func ensure(sim):
+	if sim.s.has("fauna"):return
+	sim.s.fauna={"animals":[],"next_id":1,"last_spawn":int(sim.s.month)}
+	var random=RandomNumberGenerator.new();random.seed=int(sim.s.seed)^48637
+	var options=species(sim.s.region.lon,sim.s.region.lat,int(sim.s.era))
+	for i in range(16):
+		var p=Vector2(random.randf_range(3,60),random.randf_range(3,40))
+		if not sim.walkable(p) or p.distance_to(sim.home())<6:continue
+		var kind=str(options[i%options.size()])
+		if kind=="crocodile":
+			p=Craft.water_access(sim,p)
+			if p.x<0:continue
+		sim.s.fauna.animals.append({"id":int(sim.s.fauna.next_id),"species":kind,"x":p.x,"y":p.y});sim.s.fauna.next_id+=1
+
+static func valid(v) -> bool:
+	if not v is Dictionary or not v.get("animals") is Array or v.animals.size()>32:return false
+	for k in ["next_id","last_spawn"]:
+		var n=v.get(k)
+		if not Checks.number(n) or n<0 or n!=floorf(n):return false
+	var ids={}
+	for a in v.animals:
+		if not a is Dictionary or not SPECIES.has(str(a.get("species",""))):return false
+		for k in ["id","x","y"]:
+			var n=a.get(k)
+			if not Checks.number(n):return false
+		if a.id<1 or a.id>=v.next_id or a.id!=floorf(a.id) or ids.has(int(a.id)) or a.x<0 or a.x>=64 or a.y<0 or a.y>=44:return false
+		ids[int(a.id)]=true
+	return true
+
+static func hunt(sim,id: int) -> String:
+	ensure(sim);var p=sim.player()
+	if p.is_empty() or p.age<16:return "Necesitas un personaje adulto para cazar."
+	var roaming=sim.Districts.outside(sim);var animals=sim.visible_fauna().animals
+	for a in animals:
+		if int(a.id)!=id:continue
+		if Vector2(a.x,a.y).distance_to(Vector2(p.x,p.y))>3:return "Acércate al animal antes de cazar."
+		var equipment=float(sim.s.districts.bag.weapons) if roaming else Craft.amount(sim,int(p.house),"weapons")
+		if p.energy<18 or equipment<1:return "Necesitas 18 de energía y una pieza de equipo en la mochila." if roaming else "Necesitas 18 de energía y una pieza de equipo del taller."
+		var kind=SPECIES[a.species]
+		if roaming and sim.Districts.bag_size(sim)-1+kind.food+kind.hide>sim.Caravan.capacity(sim.s.districts):return "La mochila no tiene espacio para esta caza. Vuelve al poblado o consume provisiones."
+		p.energy-=18
+		if roaming:sim.s.districts.bag.weapons-=1;sim.s.districts.bag.food+=kind.food;sim.s.districts.bag.hides+=kind.hide
+		else:Craft.add(sim,int(p.house),"weapons",-1);Craft.add(sim,int(p.house),"food",kind.food);Craft.add(sim,int(p.house),"hides",kind.hide)
+		animals.erase(a);sim.guide_mark(sim.GUIDE_WORK)
+		return "La caza aporta %d alimentos y %d pieles. Se consume una pieza de equipo." % [kind.food,kind.hide]
+	return "El animal ya no está aquí."
+
+static func month(sim):
+	ensure(sim);var allowed=species(sim.s.region.lon,sim.s.region.lat,int(sim.s.era))
+	sim.s.fauna.animals=sim.s.fauna.animals.filter(func(a):return a.species in allowed)
+	if sim.s.fauna.animals.size()<12 and int(sim.s.month)>int(sim.s.fauna.last_spawn):
+		var p=sim._safe_spawn(Vector2(sim.rng.randf_range(3,60),sim.rng.randf_range(3,40)))
+		sim.s.fauna.animals.append({"id":int(sim.s.fauna.next_id),"species":allowed[sim.rng.randi_range(0,allowed.size()-1)],"x":p.x,"y":p.y});sim.s.fauna.next_id+=1
+	sim.s.fauna.last_spawn=int(sim.s.month)
+
+static func texture(id: String) -> Texture2D:
+	if textures.has(id):return textures[id]
+	var a=SPECIES[id];var im=Image.create(32,24,false,Image.FORMAT_RGBA8);im.fill(Color.TRANSPARENT);var c=Color(a.color)
+	im.fill_rect(Rect2i(7,10,18,9),c);im.fill_rect(Rect2i(22,7,8,8),c.lightened(0.08));im.fill_rect(Rect2i(27,9,1,2),Color("282f29"))
+	for x in [9,21]:im.fill_rect(Rect2i(x,18,3,5),c.darkened(0.24))
+	im.fill_rect(Rect2i(4,11,4,3),c.darkened(0.1))
+	match a.shape:
+		"deer":
+			im.fill_rect(Rect2i(24,4,2,6),c.darkened(0.3));im.fill_rect(Rect2i(23,3,5,2),c.darkened(0.3));im.fill_rect(Rect2i(25,1,1,4),c.darkened(0.3))
+		"wolf":im.fill_rect(Rect2i(23,4,3,5),c);im.fill_rect(Rect2i(3,10,5,6),c)
+		"elephant":
+			im.fill_rect(Rect2i(5,5,21,13),c);im.fill_rect(Rect2i(27,10,3,12),c);im.fill_rect(Rect2i(23,8,4,8),c.darkened(0.14));im.fill_rect(Rect2i(26,15,2,4),Color("dfd2ac"))
+		"bird":
+			im.fill(Color.TRANSPARENT);im.fill_rect(Rect2i(11,12,12,7),c);im.fill_rect(Rect2i(20,8,5,8),c);im.fill_rect(Rect2i(24,11,4,2),Color("c6a06c"));im.fill_rect(Rect2i(14,19,1,4),Color("776747"));im.fill_rect(Rect2i(20,19,1,4),Color("776747"))
+		"croc":
+			im.fill(Color.TRANSPARENT);im.fill_rect(Rect2i(5,14,22,6),c);im.fill_rect(Rect2i(24,13,8,4),c);im.fill_rect(Rect2i(1,16,8,2),c)
+			for x in [9,21]:im.fill_rect(Rect2i(x,18,5,4),c.darkened(0.2))
+		"kangaroo":im.fill_rect(Rect2i(18,6,7,14),c);im.fill_rect(Rect2i(23,1,2,9),c);im.fill_rect(Rect2i(4,18,14,3),c)
+	textures[id]=ImageTexture.create_from_image(im);return textures[id]

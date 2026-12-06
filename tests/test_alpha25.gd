@@ -1,0 +1,93 @@
+extends SceneTree
+const Sim=preload("res://scripts/simulation.gd")
+const Visit=preload("res://scripts/foreign_visit.gd")
+const Clock=preload("res://scripts/game_clock.gd")
+var checks=0
+var failures=0
+func _initialize():call_deferred("run")
+func check(value: bool,label: String):
+	checks+=1
+	if value:print("PASS: "+label)
+	else:failures+=1;printerr("FAIL: "+label)
+func copy(value):return JSON.parse_string(JSON.stringify(value))
+func fresh():
+	var sim=Sim.new();sim.create("Clan","Aren",{"skin":1,"hair":0,"style":0,"beard":0,"cloth":0},-3.7,40.4,1,59173);return sim
+func run():
+	var sim=fresh();var p=sim.player();var origin=Vector2(p.x,p.y);var size_before=sim.s.agents.size()
+	check(Visit.plan(sim,"PRT",0).is_empty(),"Unknown foreign settlement cannot be visited")
+	check(Visit.plan(sim,"ESP",0).is_empty(),"Origin is not duplicated as a foreign settlement")
+	sim.s.planet.regions.PRT.known=true
+	var host=sim.s.planet.regions.PRT.clans[0];host.status="war"
+	check(not Visit.departure_error(sim,"PRT",0).is_empty(),"Warring host refuses departure")
+	host.status="peace";host.food=90.0;host.wood=30.0
+	var companion=sim.s.agents[4];companion.age=24;companion.health=100;companion.x=p.x;companion.y=p.y
+	var companion_id=int(companion.id);var home=Vector2(companion.x,companion.y)
+	check(sim.Caravan.set_member(sim,companion_id,true).begins_with("Se une"),"Party can prepare a personal journey")
+	var plan=Visit.plan(sim,"PRT",0);var food=float(sim.s.resources.food)
+	check(not plan.is_empty() and is_equal_approx(plan.duration*2,sim.Planet.duration(sim,"PRT")),"Both journey legs follow the atlas route duration")
+	check(Visit.depart(sim,"PRT",0).begins_with("Emprendes"),"Personal journey starts")
+	if not Visit.active(sim):quit(1);return
+	check(sim.s.resources.food==food-plan.food and sim.s.districts.bag.food==plan.food,"Departure transfers provisions without duplication")
+	check(sim.Planet.away(sim,int(p.id)) and sim.Planet.away(sim,companion_id),"Travellers absent from the home simulation")
+	var stock=sim.s.resources.food;Visit.depart(sim,"PRT",0)
+	check(sim.s.resources.food==stock,"Duplicate departure cannot charge supplies")
+	var position=Vector2(p.x,p.y);sim.move_player(Vector2.RIGHT,1.0)
+	check(Vector2(p.x,p.y)==position and not Visit.arrived(sim),"Movement is blocked during travel")
+	check(not sim.Manual.availability(sim).is_empty(),"No extraction in transit")
+	var remaining=float(Visit.state(sim).remaining);Clock.advance(sim,0.1)
+	check(is_equal_approx(float(Visit.state(sim).remaining),remaining-0.1),"Personal travel advances with world calendar")
+	var saved=copy(sim.s);var loaded=Sim.new();var ok=loaded.restore(saved)
+	check(ok and Visit.active(loaded) and Visit.state(loaded).phase=="outbound","Save and reload during outbound journey")
+	if not ok:quit(1);return
+	sim=loaded;p=sim.player();host=Visit.host(sim)
+	Visit.tick(sim,float(Visit.state(sim).remaining)+0.01)
+	check(Visit.arrived(sim) and sim.s.agents.size()==size_before,"Arrival loads existing census without adding home agents")
+	check(sim.visible_agents().size()==2 and sim.visible_buildings().is_empty(),"Only actual travelling agents are exposed to local gameplay")
+	var layout=Visit.layout(sim);var resident=layout.residents[0];var identity=int(resident.person[0])
+	for person in host.settlement.people:
+		if int(person[0])==identity:person[1]=-20*360
+	sim.visit_layout_key="";resident=Visit.resident(sim,identity)
+	check(not resident.is_empty() and sim.player_walkable(Vector2(resident.cell)+Vector2(0.5,0.5)),"Foreign identity is available at a walkable cell")
+	p.x=32.5;p.y=42.5
+	var bag=sim.s.districts.bag;var before_bag=bag.duplicate(true);var before_host=host.duplicate(true)
+	Visit.trade(sim,999999999,"wood")
+	check(bag==before_bag and host==before_host,"Unknown resident cannot trade")
+	p.x=resident.cell.x+0.5;p.y=resident.cell.y+0.5
+	check(Visit.interaction_error(sim,identity).is_empty(),"A nearby adult permits barter")
+	check(Visit.trade(sim,identity,"wood").begins_with("Intercambio"),"Local barter exchanges food for wood")
+	check(bag.food==before_bag.food-3 and bag.wood==before_bag.wood+3 and host.food==before_host.food+3 and host.wood==before_host.wood-3,"Barter conserves both inventories")
+	host.status="war";before_bag=bag.duplicate(true);before_host=host.duplicate(true);Visit.trade(sim,identity,"food")
+	check(bag==before_bag and host==before_host,"War blocks barter even after arrival")
+	host.status="peace";p.x=26.5;p.y=40.5;p.energy=20
+	var ration=bag.food;Visit.rest(sim);Visit.rest(sim)
+	check(bag.food==ration-1 and p.energy==55,"Rest consumes a single ration per work period")
+	before_bag=bag.duplicate(true);sim.Districts.gather(sim,"wood",10);sim.Districts.camp(sim);sim.Districts.cross(sim,Vector2i(1,0))
+	check(bag==before_bag and Visit.arrived(sim),"Foreign visits cannot create camps, resources or comarca crossings")
+	var invalid=copy(sim.s);invalid.districts.visit.clan=999
+	check(not sim.validate(invalid),"Invalid saved foreign clan is rejected")
+	invalid=copy(sim.s);invalid.districts.visit.remaining=1
+	check(not sim.validate(invalid),"Impossible stay countdown is rejected")
+	var stay=Sim.new();ok=stay.restore(copy(sim.s));check(ok and Visit.arrived(stay),"Save and reload while visiting")
+	if not ok:quit(1);return
+	check(Visit.resident(stay,identity).person==resident.person,"Foreign identity survives reload")
+	check(Visit.begin_return(stay).begins_with("Emprendes"),"Return starts as its own timed leg")
+	var back=Sim.new();ok=back.restore(copy(stay.s));check(ok and Visit.state(back).phase=="returning","Save and reload on return")
+	if not ok:quit(1);return
+	var home_wood=back.s.resources.wood;var home_food=back.s.resources.food;var cargo=back.s.districts.bag.duplicate(true)
+	Visit.tick(back,float(Visit.state(back).remaining)+1)
+	check(not Visit.active(back) and not back.Districts.outside(back) and not back.s.districts.has("visit"),"Return restores home location and clears journey")
+	check(back.s.resources.wood==home_wood+cargo.wood and back.s.resources.food==home_food+cargo.food and back.Districts.bag_size(back)==0,"Return delivers remaining cargo once")
+	Visit.tick(back,100)
+	check(back.s.resources.wood==home_wood+cargo.wood and back.s.resources.food==home_food+cargo.food,"Resolved return cannot duplicate cargo")
+	check(Vector2(back.player().x,back.player().y)==origin and Vector2(back.person(companion_id).x,back.person(companion_id).y)==home,"Player and companion return to their saved home positions")
+	check(Sim.new().restore(copy(back.s)),"Returned party remains a valid save")
+	# Succession during a visit must not duplicate or inherit the abandoned backpack.
+	sim=fresh();sim.s.planet.regions.PRT.known=true;sim.s.planet.regions.PRT.clans[0].status="peace"
+	Visit.depart(sim,"PRT",0)
+	var heirs=sim.living_children(int(sim.s.player))
+	if not heirs.is_empty():
+		var id=int(heirs[0].id);sim._succeed(heirs[0],"Test succession")
+		check(int(sim.s.player)==id and not Visit.active(sim) and sim.Districts.bag_size(sim)==0 and not sim.s.districts.has("visit"),"Succession terminates the predecessor's journey")
+	else:check(false,"Fixture must contain a living heir")
+	check(Sim.new().restore(copy(fresh().s)),"Legacy home state without visit remains supported")
+	print("TERRANTI_ALPHA25_DONE checks=%d failures=%d" % [checks,failures]);quit(1 if failures else 0)

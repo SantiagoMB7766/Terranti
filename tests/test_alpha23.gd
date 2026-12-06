@@ -1,0 +1,64 @@
+extends SceneTree
+const Sim=preload("res://scripts/simulation.gd")
+const Planet=preload("res://scripts/planet.gd")
+const Clock=preload("res://scripts/game_clock.gd")
+const Settlement=preload("res://scripts/foreign_settlement.gd")
+var checks=0
+var failures=0
+func _initialize():call_deferred("run")
+func check(value: bool,label: String):
+	checks+=1
+	if value:print("PASS: "+label)
+	else:failures+=1;printerr("FAIL: "+label)
+func copy(value):return JSON.parse_string(JSON.stringify(value))
+func fresh():
+	var sim=Sim.new();sim.create("Clan","Aren",{"skin":1,"hair":0,"style":0,"beard":0,"cloth":0},-3.7,40.4,1,59173);return sim
+func run():
+	var sim=fresh();var host=sim.s.planet.regions.PRT.clans[0]
+	check(Planet.census(sim,"PRT",0).is_empty() and not host.has("settlement"),"Unknown foreign settlements remain unmaterialized")
+	check(Planet.census(sim,sim.s.planet.origin,0).is_empty() and Planet.census(sim,"ATA",0).is_empty(),"Home and Antarctica cannot create duplicate foreign residents")
+	sim.s.planet.regions.PRT.known=true
+	var rng_before=sim.rng.state;var local_count=sim.s.agents.size();var food=host.food;var stock=sim.s.resources.duplicate(true)
+	var census=Planet.census(sim,"PRT",0);var first=census.duplicate(true)
+	check(census.people.size()==int(host.population) and census.people.size()>0,"Census uses the existing strategic population")
+	check(sim.rng.state==rng_before and sim.s.agents.size()==local_count and host.food==food and sim.s.resources==stock,"Inspecting a settlement consumes no resources, population or local RNG")
+	check(Planet.census(sim,"PRT",0)==first,"Reopening preserves identities and names")
+	check(not sim.s.planet.regions.PRT.clans[1].has("settlement"),"Other clans stay summarized")
+	var other=fresh();other.s.planet.regions.PRT.known=true
+	check(Planet.census(other,"PRT",0)==first,"Same history generates the same initial identity records")
+	var restored=Sim.new();var ok=restored.restore(copy(sim.s))
+	check(ok,"Save with census passes JSON validation and restore")
+	if not ok:quit(1);return
+	check(Planet.census(restored,"PRT",0)==first,"Save round-trip preserves all foreign resident data")
+	var initial_ids=[]
+	for person in census.people:initial_ids.append(int(person[0]))
+	var next_id=int(census.next_id)
+	host.population-=2;Settlement.reconcile_population(host,int(sim.s.seed),"PRT:0",0)
+	check(census.people.size()==int(host.population) and census.next_id==next_id,"Population decrease removes identities without resetting the serial counter")
+	host.population+=2;Settlement.reconcile_population(host,int(sim.s.seed),"PRT:0",0)
+	var last=census.people.back()
+	check(int(last[0])==next_id+1 and not int(last[0]) in initial_ids and Settlement.age(last,360)==1,"New identities cannot reuse removed IDs and age follows the game calendar")
+	# Day tick reconciles already-materialized clans without generating unrelated ones.
+	host.population+=3;sim.s.calendar.seconds=Clock.DAY_SECONDS;Planet.day_tick(sim)
+	check(census.people.size()==int(host.population) and not sim.s.planet.regions.PRT.clans[1].has("settlement"),"Daily atlas population remains synchronized with the census")
+	var invalid=copy(sim.s);var bad=invalid.planet.regions.PRT.clans[0].settlement
+	bad.people[1][0]=bad.people[0][0]
+	check(not sim.validate(invalid),"Duplicate identity in a census is rejected")
+	invalid=copy(sim.s);invalid.planet.regions.PRT.clans[0].settlement.people.pop_back()
+	check(not sim.validate(invalid),"Census count mismatch is rejected")
+	invalid=copy(sim.s);invalid.planet.regions.PRT.clans[0].settlement.people[0][1]=1000
+	check(not sim.validate(invalid),"Future birth day is rejected")
+	var legacy=copy(sim.s);legacy.planet.regions.PRT.clans[0].erase("settlement")
+	check(Sim.new().restore(legacy),"Older saves without census remain compatible")
+	# A wall built at home must not relocate people on an exterior map.
+	sim=fresh();var p=sim.player();var a=sim.s.agents[4]
+	check(sim.Caravan.set_member(sim,int(a.id),true).begins_with("Se une"),"Companion joins for the wall regression")
+	p.x=63.5;p.y=22.5;a.x=63;a.y=22.5
+	check(sim.Districts.cross(sim,Vector2i(1,0)).begins_with("Llegas"),"Travellers reach the outskirts")
+	p.x=15.5;p.y=15.5;a.x=16.5;a.y=15.5
+	sim.s.terrain[15*sim.W+16]=3
+	var site={"id":sim.s.next_building,"kind":"wall","x":15,"y":15,"house":int(p.house),"progress":0.9}
+	sim.s.buildings.append(site);sim.s.next_building+=1
+	sim._advance_construction(site,0.2)
+	check(p.x==15.5 and p.y==15.5 and a.x==16.5 and a.y==15.5,"Completing a home wall does not relocate travellers")
+	print("TERRANTI_ALPHA23_DONE checks=%d failures=%d" % [checks,failures]);quit(1 if failures else 0)

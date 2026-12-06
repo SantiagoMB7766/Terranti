@@ -1,0 +1,11 @@
+{
+  "source": "Natural Earth, ne_110m_admin_0_countries",
+  "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson",
+  "consulted": "2026-11-25",
+  "input_sha256": "6866c877d39cba9c357620878839b336d569f8c662d3cfab4cb1dbe2d39c977f",
+  "license": "public domain",
+  "areas": 177,
+  "populated_areas": 176,
+  "clans_per_populated_area": 3,
+  "processing": "Exterior rings rounded to 0.001 degrees; representative interior point; neighbors from polygon distance <0.075 degrees. Modern labels are geographic reference, not historical states."
+}

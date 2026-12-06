@@ -1,0 +1,70 @@
+extends SceneTree
+var app
+var checks=0
+var failures=0
+var output=""
+var untranslated={}
+func _initialize():call_deferred("run")
+func check(value: bool,label: String):
+	checks+=1
+	if value:print("PASS: "+label)
+	else:failures+=1;printerr("FAIL: "+label)
+func settle():
+	for i in range(5):await process_frame
+func capture(name_value: String):
+	if output.is_empty() or DisplayServer.get_name()=="headless":return
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(output.path_join(name_value+".png"))
+func texts(node) -> Array:
+	var result=[]
+	if node is Button or node is Label:result.append(node.text)
+	for child in node.get_children():result.append_array(texts(child))
+	return result
+func collect(node):
+	if node.has_meta("lang_text"):
+		var source=node.get_meta("lang_text").source
+		if source.length()>6 and app.Language.text(source)==source and (" " in source or "ñ" in source):untranslated[source]=true
+	for child in node.get_children():collect(child)
+func run():
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--visual-output="):output=arg.trim_prefix("--visual-output=")
+	if not output.is_empty():DirAccess.make_dir_recursive_absolute(output)
+	app=load("res://main.tscn").instantiate();root.add_child(app);app.smoke_mode=true;app.preferences.values.auto_pause=false;app.preferences.values.advanced=false;app.preferences.values.local_model=""
+	for dimensions in [Vector2i(1360,850),Vector2i(720,1280),Vector2i(1280,720)]:
+		root.size=dimensions;await settle()
+		for locale in ["es","en"]:
+			app.Language.use(locale);app._main_menu();await settle()
+			check(("New story" if locale=="en" else "Nueva historia") in texts(app.shell),"Title uses "+locale+" at "+str(dimensions))
+			await capture("simple_title_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			app.sim.create("Clan del Roble","Aren",app.look,-3.7,40.4,1,20261125);app._play();app.paused=true;await settle()
+			check(app.bottom_buttons.size()==4 and not app.council_button.visible,"A new story has four primary actions "+locale+str(dimensions))
+			check(not app.resource_labels.knowledge.get_parent().get_parent().get_parent().visible,"Knowledge is hidden before the first steps "+locale+str(dimensions))
+			await capture("simple_village_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			app._open_tab("Vida");await settle();app.Language.refresh(app)
+			check(("Fish" if locale=="en" else "Pescar") in texts(app.side),"Fishing is directly available "+locale+str(dimensions))
+			if locale=="en":collect(app)
+			await capture("simple_character_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			app._open_tab("Más");app._open_tab("Ejército")
+			check(app.current_tab=="Más","Early military navigation explains its unlock instead of opening "+locale+str(dimensions))
+			app._select_person(5);await settle();app.Language.refresh(app)
+			check(("View full profile" if locale=="en" else "Ver perfil completo") in texts(app.side) and texts(app.side).size()<12,"Resident profiles show a short summary first "+locale+str(dimensions))
+			await capture("simple_resident_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			app._hide_context();app.world.set_zoom(0.3,app.world.size*0.5);await settle()
+			check(app.world.zoom<0.6 and app.sim.s.districts.cells.is_empty(),"Regional zoom reveals an overview without creating undiscovered areas "+locale+str(dimensions))
+			await capture("regional_zoom_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			app.world.set_zoom(1.15,app.world.size*0.5);app.world.attach(app.sim);app.world._process(0.016)
+			app.sim.move_player(Vector2.RIGHT,0.08);app.world._process(0.016)
+			check(app.world.motion[int(app.sim.s.player)].facing=="right","Walking updates facing direction "+locale+str(dimensions))
+			app.sim.move_player(Vector2.UP,0.08);app.world._process(0.016)
+			check(app.world.motion[int(app.sim.s.player)].facing=="up","Turning updates facing direction "+locale+str(dimensions))
+			app.sim.s.era=2;app.sim.Civ.ensure(app.sim);app.sim.generate_building("farm",23,27);app.world.attach(app.sim);app.world.camera=Vector2(22,26);await settle()
+			await capture("crop_beds_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			app.sim.player().x=30.5;app.sim.player().y=18.5;app.sim.player().work_period=-1;app.sim.Manual.start(app.sim,"fish");app.world.camera=Vector2(30,19);app.world.follow=false;await settle()
+			await capture("fishing_%s_%dx%d" % [locale,dimensions.x,dimensions.y]);app.sim.Manual.tick(app.sim,6)
+			app._settings();await settle();app.Language.refresh(app)
+			check(app.modal.size.x<=dimensions.x and app.modal.size.y<=dimensions.y,"Language and local-model settings fit "+locale+str(dimensions))
+			if locale=="en":collect(app)
+			await capture("simple_settings_%s_%dx%d" % [locale,dimensions.x,dimensions.y]);app._close_dialog()
+	var file=FileAccess.open("user://tests/english_ui_review.json",FileAccess.WRITE);file.store_string(JSON.stringify(untranslated.keys()));file.close()
+	app.Language.use("es")
+	print("TERRANTI_PRESENTATION_DONE checks=%d failures=%d" % [checks,failures]);quit(1 if failures else 0)
