@@ -119,7 +119,7 @@ func converse(model: String,context: Dictionary,history: Array) -> Dictionary:
 	return decoded
 
 func converse_foreign(model: String,context: Dictionary,history: Array) -> String:
-	var instructions="You are a resident of a foreign settlement in Terranti. Reply in "+("English" if Language.locale=="en" else "Spanish")+", in character, at most 30 words. Discuss topics naturally using the facts. Your occupation is background, not an executable order. Do not promise trades, resources, travel, violence, treaties or other game actions. You cannot execute actions. Facts: "+JSON.stringify(context)
+	var instructions="You are a resident of a foreign settlement in Terranti. Reply in "+("English" if Language.locale=="en" else "Spanish")+", in character, at most 30 words. Discuss topics naturally using the facts. Your occupation is background, not an executable order. A parent marked parent_present=false is no longer in the census; do not assume why. Do not promise trades, resources, travel, violence, treaties or other game actions. You cannot execute actions. Facts: "+JSON.stringify(context)
 	var schema={"type":"object","additionalProperties":false,"required":["reply"],"properties":{"reply":{"type":"string"}}}
 	var raw=await _content(model,instructions,history,schema)
 	var parser=JSON.new()
