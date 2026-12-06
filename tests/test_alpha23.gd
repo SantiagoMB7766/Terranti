@@ -32,14 +32,29 @@ func run():
 	check(Planet.census(restored,"PRT",0)==first,"Save round-trip preserves all foreign resident data")
 	var household={"next_id":5,"people":[[1,-30*360,"Ari"],[2,-8*360,"Lía"],[3,-4*360,"Milo"],[4,-24*360,"Nora"]]}
 	Settlement.ensure_families(household,0)
+	Settlement.ensure_partners(household,0)
+	check(household.partners=={"1":4,"4":1} and Settlement.family(household,1).partner=="Nora","Eligible adults form a reciprocal persistent partnership")
 	check(Settlement.valid(household,4,0),"Initial household has valid age-gapped family links")
 	check(Settlement.family(household,2).parent=="Ari" and "Lía" in Settlement.family(household,1).children and Settlement.family(household,3).parent=="Nora","Parent and child profiles share the same relationship")
 	var family_clan={"population":5,"settlement":household}
 	Settlement.reconcile_population(family_clan,17,"fixture",0)
 	check(household.parents.has("5") and Settlement.valid(household,5,0),"Newborn receives a living parent when eligible")
+	var pairs=household.partners.duplicate(true)
 	var links=household.parents.duplicate(true)
 	Settlement.reconcile_population(family_clan,17,"fixture",0)
-	check(household.parents==links,"Reopening never reassigns family links")
+	check(household.parents==links and household.partners==pairs,"Reopening never reassigns family links")
+	var broken_pair=household.duplicate(true);broken_pair.partners.erase("4")
+	check(not Settlement.valid(broken_pair,5,0),"Non-reciprocal partnership rejected")
+	broken_pair=household.duplicate(true);broken_pair.partners={"2":3,"3":2}
+	check(not Settlement.valid(broken_pair,5,0),"Underage partnership rejected")
+	var siblings={"next_id":4,"people":[[1,-50*360,"Ari"],[2,-24*360,"Lía"],[3,-20*360,"Milo"]],"parents":{"2":1,"3":1}}
+	Settlement.ensure_partners(siblings,0)
+	check(siblings.partners.is_empty(),"Known siblings cannot be paired")
+	var later={"next_id":3,"people":[[1,-17*360,"Ari"],[2,-20*360,"Nora"]],"parents":{}}
+	Settlement.ensure_partners(later,0)
+	check(later.partners.is_empty(),"Children are not paired during initialization")
+	Settlement.refresh_partners(later,360)
+	check(later.partners=={"1":2,"2":1},"Adults can form a partnership after reaching adulthood")
 	var corrupt=household.duplicate(true);corrupt.parents["2"]=2
 	check(not Settlement.valid(corrupt,5,0),"Self-parent link rejected")
 	corrupt=household.duplicate(true);corrupt.parents["2"]=9999
@@ -48,9 +63,10 @@ func run():
 	check(not Settlement.valid(corrupt,5,0),"Younger parent and ancestry cycle rejected")
 	household.people.remove_at(0);Settlement.prune_families(household)
 	check(Settlement.valid(household,4,0) and Settlement.family(household,2).parent.is_empty(),"Death removes dangling living-parent links without inventing substitutes")
-	var old_census=copy(sim.s);old_census.planet.regions.PRT.clans[0].settlement.erase("parents")
+	check(household.partners.is_empty(),"Death removes both sides of the partnership")
+	var old_census=copy(sim.s);old_census.planet.regions.PRT.clans[0].settlement.erase("parents");old_census.planet.regions.PRT.clans[0].settlement.erase("partners")
 	var migrated=Sim.new()
-	check(migrated.restore(old_census) and Planet.census(migrated,"PRT",0).parents==first.parents,"Legacy census reconstructs deterministic links without changing population")
+	check(migrated.restore(old_census) and Planet.census(migrated,"PRT",0).parents==first.parents and Planet.census(migrated,"PRT",0).partners==first.partners,"Legacy census reconstructs deterministic links without changing population")
 	var initial_ids=[]
 	for person in census.people:initial_ids.append(int(person[0]))
 	var next_id=int(census.next_id)
