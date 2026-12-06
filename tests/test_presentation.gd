@@ -128,6 +128,10 @@ func run():
 			app._foreign_chat(id);await settle();app.Language.refresh(app)
 			face=app.modal.find_child("ForeignPortrait",true,false) if is_instance_valid(app.modal) else null
 			check(face is TextureRect and face.texture!=null,"Foreign dialogue has the same resident identity header")
+			check(button_with_source(app.modal,"Cerrar conversación")!=null,"Closing conversation is distinct from returning to resident card")
+			var profile=app.ForeignDialogue.profile(app.sim,id)
+			var age_line="%d años · %s" % [int(profile.age),profile.clan]
+			check(age_line in texts(app.modal) if locale=="es" else app.Language.text(age_line) in texts(app.modal) and app.Language.text(age_line)!=age_line,"Foreign resident age is translated with original clan name")
 			await capture("foreign_chat_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
 			app._modal_back();await settle()
 			check(is_instance_valid(app.modal) and app.modal.find_child("ForeignPortrait",true,false)!=null,"Back restores foreign resident card")

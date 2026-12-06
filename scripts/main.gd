@@ -2088,7 +2088,7 @@ func _foreign_chat(id: int):
 			status.text=Language.text("Ese habitante no está aquí.");return
 		input.clear();autosave_dirty=true;status.text="";render.call();input.grab_focus()
 	send.pressed.connect(submit);input.text_submitted.connect(func(_text):submit.call())
-	_button(content,"Volver",_close_dialog);input.grab_focus()
+	_button(content,"Cerrar conversación",_close_dialog);input.grab_focus()
 
 func _foreign_census(code: String,index: int):
 	var census=Planet.census(sim,code,index)

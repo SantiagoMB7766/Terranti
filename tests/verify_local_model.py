@@ -25,6 +25,7 @@ class Handler(BaseHTTPRequestHandler):
   if model=='broken':body=b'not json'
   elif model=='wrong_type':body=b'{"message":{"content":123}}'
   elif model=='oversize':body=json.dumps({'message':{'content':'x'*300000}}).encode()
+  elif model=='unfinished':body=json.dumps({'message':{'content':json.dumps({'reply':'I can walk with you.','intent':'neutral','action':{'type':'follow','job':''}})},'done':False}).encode()
   elif model in ('structured','qwen3:1.7b'):body=json.dumps({'message':{'content':json.dumps({'reply':'I can walk with you.','intent':'neutral','action':{'type':'follow','job':''}})},'done_reason':'stop','total_duration':3000000000,'load_duration':1000000000,'eval_duration':1000000000,'eval_count':50,'prompt_eval_count':20,'prompt_eval_duration':250000000}).encode()
   else:body=json.dumps({'message':{'content':'Estoy preparando mi jornada, Aren.'}}).encode()
   try:
@@ -39,6 +40,7 @@ try:
  valid=valid and any(v.get('format',{}).get('type')=='object' for v in received)
  valid=valid and any(v.get('keep_alive')=='1m' and len(v.get('messages',[]))==4 and v.get('model')=='structured' for v in received)
  valid=valid and all(len(v.get('messages',[]))<=4 for v in received if v.get('keep_alive')=='1m')
+ valid=valid and any(v.get('model')=='unfinished' for v in received)
  valid=valid and any(v.get('model')=='redirect' for v in received) and not redirect_hits
  valid=valid and any(v.get('model')=='qwen3:1.7b' and v.get('think') is False for v in received)
  print(('PASS: ' if valid else 'FAIL: ')+'Requests include bounded character context, retention and Qwen3 thinking settings')
