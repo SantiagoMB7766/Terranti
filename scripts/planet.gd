@@ -5,13 +5,20 @@ const Catalog=preload("res://scripts/history_catalog.gd")
 const Settlement=preload("res://scripts/foreign_settlement.gd")
 static var _countries=[]
 static var _by_id={}
+static var _country_indices={}
+# Immutable atlas data: one bounded, lazy numeric cache shared across stories.
+# Keep directional slots to preserve the original floating-point route ordering.
+static var _distances=PackedFloat64Array()
 const ENVOY_GIFT=10
 const MISSION_NAMES={"explore":"exploración","campaign":"campaña","envoy":"delegación"}
 
 static func countries() -> Array:
 	if _countries.is_empty():
 		_countries=JSON.parse_string(FileAccess.get_file_as_string("res://data/world_countries.json"))
-		for c in _countries:_by_id[c.id]=c
+		for i in range(_countries.size()):
+			var c=_countries[i]
+			_by_id[c.id]=c
+			_country_indices[c.id]=i
 	return _countries
 
 static func country(id: String) -> Dictionary:
@@ -78,18 +85,29 @@ static func km(a: Dictionary,b: Dictionary) -> float:
 	var lat1=deg_to_rad(float(a.lat));var lat2=deg_to_rad(float(b.lat));var dx=deg_to_rad(float(b.lon)-float(a.lon));var dy=lat2-lat1
 	return 6371.0*2*asin(sqrt(clampf(pow(sin(dy/2),2)+cos(lat1)*cos(lat2)*pow(sin(dx/2),2),0,1)))
 
+static func _cached_km(source: String,destination: String) -> float:
+	var count=_countries.size()
+	if _distances.is_empty():
+		_distances.resize(count*count)
+		_distances.fill(-1.0)
+	var slot=int(_country_indices[source])*count+int(_country_indices[destination])
+	if _distances[slot]<0.0:_distances[slot]=km(_by_id[source],_by_id[destination])
+	return _distances[slot]
+
 # Routes start at home, pass only through discovered regions and may end at
 # one unknown frontier. Distances are geographic approximations, not roads.
 static func _leg(sim,source: String,destination: String) -> float:
 	if source==destination or destination=="ATA" or source=="ATA":return INF
 	var a=country(source);var b=country(destination)
-	var distance=km(a,b)
+	if a.is_empty() or b.is_empty():return INF
 	# France includes French Guiana in this dataset, but its route anchor is in Europe.
 	# These overseas borders are not overland links between the route anchors.
 	var overseas=(source=="FRA" and destination in ["BRA","SUR"]) or (destination=="FRA" and source in ["BRA","SUR"])
-	if not overseas and (destination in a.neighbors or source in b.neighbors):return distance
-	if int(sim.s.era)>=1 and distance<(12000 if int(sim.s.era)>=8 else 1800):return distance
-	return INF
+	if not overseas and (destination in a.neighbors or source in b.neighbors):return _cached_km(source,destination)
+	var era=int(sim.s.era)
+	if era<1:return INF
+	var distance=_cached_km(source,destination)
+	return distance if distance<(12000 if era>=8 else 1800) else INF
 
 static func _network(sim) -> Dictionary:
 	ensure(sim)
@@ -114,25 +132,31 @@ static func _network(sim) -> Dictionary:
 			if float(distances.get(id,INF))<best:best=float(distances[id]);current=id
 		pending.erase(current)
 	sim.planet_network_key=key
-	sim.planet_network_cache={"distances":distances,"previous":previous}
+	sim.planet_network_cache={"distances":distances,"previous":previous,"routes":{}}
 	return sim.planet_network_cache
 
 static func _route(sim,target: String,network: Dictionary) -> Dictionary:
 	if target=="ATA" or country(target).is_empty():return {}
+	if network.routes.has(target):return network.routes[target]
 	var distances=network.distances;var previous=network.previous
 	var distance=float(distances.get(target,INF));var last=str(previous.get(target,""))
 	if not sim.s.planet.regions[target].known:
 		for id in distances:
 			var candidate=float(distances[id])+_leg(sim,id,target)
 			if candidate<distance:distance=candidate;last=id
-	if not is_finite(distance):return {}
+	if not is_finite(distance):
+		network.routes[target]={}
+		return network.routes[target]
 	var path=[target]
 	while not last.is_empty():
-		path.push_front(last);last=str(previous.get(last,""))
-	return {"km":distance,"path":path}
+		path.append(last);last=str(previous.get(last,""))
+	path.reverse()
+	network.routes[target]={"km":distance,"path":path}
+	return network.routes[target]
 
 static func route(sim,target: String) -> Dictionary:
-	return _route(sim,target,_network(sim))
+	# Do not allow callers to mutate the cached route or its path.
+	return _route(sim,target,_network(sim)).duplicate(true)
 
 static func frontier(sim) -> Array:
 	var network=_network(sim);var result=[]
@@ -331,10 +355,11 @@ static func day_tick(sim):
 	if day<=int(sim.s.planet.last_day):return
 	sim.s.planet.last_day=day
 	var random=RandomNumberGenerator.new();random.seed=int(sim.s.seed)+day*7187
+	var season_cycle=cos(TAU*float(posmod(day,360))/360.0)
 	for id in sim.s.planet.regions:
 		var region=sim.s.planet.regions[id]
 		if id==sim.s.planet.origin:continue
-		var season=food_season(day,float(country(id).lat))
+		var season=-0.12*clampf(float(country(id).lat)/60.0,-1.0,1.0)*season_cycle
 		for index in range(region.clans.size()):
 			var clan=region.clans[index]
 			produce_day(clan,season)

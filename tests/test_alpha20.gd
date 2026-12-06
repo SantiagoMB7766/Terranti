@@ -12,6 +12,14 @@ func check(value: bool,label: String):
 func fresh():
 	var sim=Sim.new();sim.create("Clan","Aren",{"skin":1,"hair":0,"style":0,"beard":0,"cloth":0},-3.7,40.4,1,59173);return sim
 func copy(value):return JSON.parse_string(JSON.stringify(value))
+# Reference uses the previous uncached geographic rules.
+func reference_leg(era: int,a: Dictionary,b: Dictionary) -> float:
+	if a.id==b.id or a.id=="ATA" or b.id=="ATA":return INF
+	var distance=Planet.km(a,b)
+	var overseas=(a.id=="FRA" and b.id in ["BRA","SUR"]) or (b.id=="FRA" and a.id in ["BRA","SUR"])
+	if not overseas and (b.id in a.neighbors or a.id in b.neighbors):return distance
+	if era>=1 and distance<(12000 if era>=8 else 1800):return distance
+	return INF
 func run():
 	var sim=fresh();var before=Planet.duration(sim,"PRT")
 	check(before>Clock.DAY_SECONDS and Planet.route(sim,"PRT").path==["ESP","PRT"],"Routes originate at home and charge both legs")
@@ -103,4 +111,32 @@ func run():
 	# The calendar guard prevents duplicate production for the same day.
 	var once=host.duplicate(true);Planet.day_tick(sim)
 	check(host==once,"Repeated day tick does not produce resources twice")
+	# Exhaustively compare every directional atlas edge at each navigation level.
+	var countries=Planet.countries();var equivalent=true;var cases=0
+	for era in [0,1,8]:
+		sim.s.era=era
+		for a in countries:
+			for b in countries:
+				if Planet._leg(sim,a.id,b.id)!=reference_leg(era,a,b):equivalent=false
+				cases+=1
+	check(equivalent,"Cached geographic edges match all "+str(cases)+" uncached reference edges")
+	check(Planet._distances.size()==countries.size()*countries.size(),"Geographic cache has a fixed numeric memory bound")
+	check(Planet._leg(sim,"ESP","INVALID")==INF,"Unknown region cannot enter the route network")
+	# Warm-cache comparison is diagnostic only; CI timing is not a pass threshold.
+	var start=Time.get_ticks_usec()
+	var original_sum=0.0
+	for a in countries:
+		for b in countries:
+			var distance=reference_leg(8,a,b)
+			if is_finite(distance):original_sum+=distance
+	var uncached_us=Time.get_ticks_usec()-start
+	start=Time.get_ticks_usec()
+	var cached_sum=0.0
+	for a in countries:
+		for b in countries:
+			var distance=Planet._leg(sim,a.id,b.id)
+			if is_finite(distance):cached_sum+=distance
+	var cached_us=Time.get_ticks_usec()-start
+	check(original_sum==cached_sum,"Benchmark preserves exact total edge distance")
+	print("ATLAS_EDGE_BENCHMARK uncached_us=%d cached_us=%d numeric_bytes=%d" % [uncached_us,cached_us,Planet._distances.size()*8])
 	print("TERRANTI_ALPHA20_DONE checks=%d failures=%d" % [checks,failures]);quit(1 if failures else 0)
