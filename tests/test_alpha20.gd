@@ -66,4 +66,41 @@ func run():
 	for region in legacy.planet.regions.values():
 		for clan in region.clans:clan.erase("wood")
 	check(Sim.new().restore(legacy),"Older saves without the new stock field remain compatible")
+	# Aggregate production is independent of inspection and preserves existing stock fields.
+	var summer=Planet.food_season(180,60.0)
+	var winter=Planet.food_season(0,60.0)
+	check(summer>0.0 and winter<0.0 and is_equal_approx(Planet.food_season(0,-60.0),summer),"Opposite hemispheres have opposite seasons")
+	check(is_zero_approx(Planet.food_season(45,0.0)),"Equatorial temperature seasonality is neutral")
+	var annual=0.0
+	for day in range(360):annual+=Planet.food_season(day,60.0)
+	check(absf(annual)<0.000001,"Seasonal modifier averages to zero over a game year")
+	var base={"population":40,"era":0,"food":100.0,"wood":20.0,"war":-1,"status":"peace"}
+	var warm=base.duplicate(true);var cold=base.duplicate(true);var neutral=base.duplicate(true)
+	Planet.produce_day(warm,summer);Planet.produce_day(cold,winter);Planet.produce_day(neutral,0.0)
+	check(warm.food>neutral.food and cold.food<base.food and is_equal_approx(neutral.food,103.2),"Seasonal gross yield and daily consumption affect real stocks")
+	check(is_equal_approx(neutral.wood,21.6),"Early peacetime timber retains its previous production rate")
+	var shortage=base.duplicate(true);shortage.food=0.0
+	Planet.produce_day(shortage,0.0)
+	check(shortage.food>neutral.food-base.food and is_equal_approx(shortage.wood,20.8),"Scarcity prioritizes food at the expense of timber")
+	var wartime=base.duplicate(true);wartime.status="war"
+	Planet.produce_day(wartime,0.0)
+	check(wartime.food<neutral.food and wartime.wood<neutral.wood,"War disrupts production")
+	var advanced=base.duplicate(true);advanced.era=9
+	Planet.produce_day(advanced,0.0)
+	check(advanced.food>neutral.food,"Technological eras improve aggregate yields")
+	var capped=base.duplicate(true);capped.food=999.0;capped.wood=999.9
+	Planet.produce_day(capped,summer)
+	check(capped.food==1000.0 and capped.wood==1000.0,"Production respects stock caps")
+	var empty=base.duplicate(true);empty.food=0.0;empty.wood=0.0;empty.population=0
+	Planet.produce_day(empty,summer)
+	check(empty.food==0.0 and empty.wood==0.0,"Empty settlements do not produce resources")
+	var observed=base.duplicate(true);observed.settlement={"people":[]}
+	Planet.produce_day(observed,0.0);observed.erase("settlement")
+	check(observed==neutral,"Materializing the census does not change aggregate production")
+	var depleted=base.duplicate(true);depleted.food=0.0;depleted.war=1
+	Planet.produce_day(depleted,winter)
+	check(depleted.food==0.0 and depleted.wood>=0.0,"Winter and war cannot make stock negative")
+	# The calendar guard prevents duplicate production for the same day.
+	var once=host.duplicate(true);Planet.day_tick(sim)
+	check(host==once,"Repeated day tick does not produce resources twice")
 	print("TERRANTI_ALPHA20_DONE checks=%d failures=%d" % [checks,failures]);quit(1 if failures else 0)

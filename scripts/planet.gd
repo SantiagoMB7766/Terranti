@@ -298,6 +298,34 @@ static func census(sim,target: String,index: int) -> Dictionary:
 static func timber_stock(clan: Dictionary) -> float:
 	return float(clan.get("wood",float(clan.population)*1.5))
 
+# A signed seasonal contribution: opposite hemispheres have opposite cycles.
+# Near the equator, this simplified temperature model has little effect.
+static func food_season(day: int,latitude: float) -> float:
+	var climate=clampf(latitude/60.0,-1.0,1.0)
+	return -0.12*climate*cos(TAU*float(posmod(day,360))/360.0)
+
+# Aggregate production and household consumption use the existing atlas stocks.
+# Visiting or materializing a census must not change this calculation.
+static func produce_day(clan: Dictionary,season: float):
+	var population=float(clan.population)
+	var era=float(clan.era)
+	var old_food=float(clan.food)
+	var old_wood=timber_stock(clan)
+	var shortage=population>0.0 and old_food<population*0.5
+	var at_war=int(clan.war)>=0 or clan.status=="war"
+	# Baseline gross yield 0.28 and consumption 0.20 retain the old
+	# average net yield of 0.08 per resident in the earliest peacetime era.
+	var gross_rate=0.28+0.01*era+season
+	var wood_rate=0.04
+	if shortage:
+		gross_rate+=0.03
+		wood_rate*=0.5
+	if at_war:
+		gross_rate*=0.7
+		wood_rate*=0.5
+	clan.food=clampf(old_food+population*(gross_rate-0.20),0.0,1000.0)
+	clan.wood=clampf(old_wood+population*wood_rate,0.0,1000.0)
+
 static func day_tick(sim):
 	ensure(sim);var day=Clock.day(sim)
 	if day<=int(sim.s.planet.last_day):return
@@ -306,10 +334,10 @@ static func day_tick(sim):
 	for id in sim.s.planet.regions:
 		var region=sim.s.planet.regions[id]
 		if id==sim.s.planet.origin:continue
+		var season=food_season(day,float(country(id).lat))
 		for index in range(region.clans.size()):
 			var clan=region.clans[index]
-			clan.food=minf(1000,clan.food+float(clan.population)*0.08)
-			clan.wood=minf(1000,timber_stock(clan)+float(clan.population)*0.04)
+			produce_day(clan,season)
 			clan.knowledge=minf(1e9,clan.knowledge+float(clan.population)*0.012*(1+clan.era*0.1))
 			var era=int(clan.era)
 			if era<9 and clan.knowledge>=Catalog.KNOWLEDGE[era] and float(sim.s.month)/12>=Catalog.YEARS[era]:clan.era+=1
