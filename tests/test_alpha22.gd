@@ -66,4 +66,25 @@ func run():
 	check(sim.person(id)==a and Sim.new().person(1).is_empty(),"Outside steps, direct lookup and empty simulation remain safe")
 	sim.advance_movement(0.1)
 	check(sim.step_people.is_empty() and not sim.spatial_active,"Transient identity index is released after each movement step")
+	# Lookup-only microbenchmark. Index construction and the rest of the
+	# simulation are intentionally excluded; no timing threshold in CI.
+	var ids=[]
+	for resident in sim.s.agents:ids.append(int(resident.id))
+	ids.append(999999999)
+	var iterations=400
+	var direct_total=0;var indexed_total=0
+	var start=Time.get_ticks_usec()
+	for i in range(iterations):
+		for key in ids:direct_total+=int(sim.person(key).get("id",0))
+	var direct_us=Time.get_ticks_usec()-start
+	start=Time.get_ticks_usec()
+	sim._index_spatial()
+	var build_us=Time.get_ticks_usec()-start
+	sim.spatial_active=true;start=Time.get_ticks_usec()
+	for i in range(iterations):
+		for key in ids:indexed_total+=int(sim.person(key).get("id",0))
+	var indexed_us=Time.get_ticks_usec()-start
+	sim.spatial_active=false;sim.step_people.clear()
+	check(direct_total==indexed_total,"Both lookup implementations produce the same checksum")
+	print("PERSON_LOOKUP_BENCHMARK "+JSON.stringify({"queries":iterations*ids.size(),"population":ids.size()-1,"direct_us":direct_us,"indexed_us":indexed_us,"spatial_and_index_build_us":build_us}))
 	print("TERRANTI_ALPHA22_DONE checks=%d failures=%d" % [checks,failures]);quit(1 if failures else 0)

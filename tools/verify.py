@@ -97,7 +97,7 @@ def run_steps(args,base,logs,steps,env):
         start=time.monotonic()
         try:
             command=[sys.executable,str(base/'tests/verify_local_model.py'),'--godot',args.godot] if name=='test_local_model' else [args.godot]+(['--audio-driver','Dummy'] if name=='visual' else ['--headless'])+['--path',str(base)]+flags
-            timeout=600 if name in ('test_simulation','test_soak','visual') else 180
+            timeout=600 if name in ('test_simulation','test_soak','test_calendar_soak','visual') else 180
             result=subprocess.run(command,capture_output=True,text=True,timeout=timeout,env=env)
             output=result.stdout+result.stderr
             passed=result.returncode==0 and not any(word in output for word in ('SCRIPT ERROR','Parse Error','Parser Error','Compile Error','ERROR:','FAIL:')) and (marker is None or marker in output)
@@ -110,7 +110,21 @@ def run_steps(args,base,logs,steps,env):
         except OSError as error:
             output=str(error);passed=False
         (logs/(name+'.log')).write_text(output,encoding='utf-8')
-        report.append({'step':name,'passed':passed,'seconds':round(time.monotonic()-start,3)})
+        record={'step':name,'passed':passed,'seconds':round(time.monotonic()-start,3)}
+        # Keep structured benchmark output in the report, not only raw logs.
+        for line in output.splitlines():
+            if line.startswith("PERSON_LOOKUP_BENCHMARK "):
+                record['lookup_benchmark']=json.loads(line.split(' ',1)[1])
+            elif line.startswith("ATLAS_EDGE_BENCHMARK "):
+                record['atlas_benchmark']={k:int(v) for k,v in (part.split('=',1) for part in line.split()[1:])}
+            elif line.startswith('{'):
+                try:metrics=json.loads(line)
+                except ValueError:continue
+                if isinstance(metrics,dict) and metrics.get('marker')=='TERRANTI_SOAK_DONE':
+                    record['soak_metrics']=metrics
+        report.append(record)
+        for key in ('lookup_benchmark','atlas_benchmark','soak_metrics'):
+            if key in record:print(key.upper()+" "+json.dumps(record[key]),flush=True)
         print(('OK ' if passed else 'FALLO ')+name,flush=True)
         if not passed:print(output[-6000:],flush=True)
     (logs/'results.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')

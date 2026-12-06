@@ -2,7 +2,13 @@ name: Terranti verification
 on:
   pull_request:
     branches: [develop, main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   workflow_dispatch:
+    inputs:
+      long_checks:
+        description: Run extended simulation and calendar tests
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -44,7 +50,12 @@ jobs:
       - name: Runtime and visual checks
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
-        run: xvfb-run -a -s "-screen 0 1600x1400x24" python3 tools/verify.py --godot "$GODOT_BIN" --visual
+          LONG_CHECKS: ${{ inputs.long_checks == true || contains(github.event.pull_request.labels.*.name, 'long-checks') }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$LONG_CHECKS" == "true" ]]; then args+=(--long); fi
+          xvfb-run -a -s "-screen 0 1600x1400x24" python3 tools/verify.py --godot "$GODOT_BIN" --visual "${args[@]}"
       - name: Retain diagnostics briefly
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
