@@ -23,6 +23,9 @@ func run():
 	var sim=fresh()
 	check(Journey.stage(sim)==0 and Journey.available(sim,"Vida") and not Journey.available(sim,"Ejército"),"A new story starts with character activities and hides military management")
 	check(not Journey.available(sim,"Investigación") and Journey.buildings(sim)==["tent","store","toolbench"],"Research and the large building catalogue are introduced after the first steps")
+	check(Journey.available(sim,"Habitantes") and not Journey.available(sim,"Familia"),"The resident list is available without unlocking advanced family management")
+	sim.s.guide_flags=Sim.GUIDE_WALK
+	check(Journey.available(sim,"Habitantes"),"The conversation tutorial cannot lock its own resident list")
 	sim.s.guide_flags=15
 	check(Journey.available(sim,"Investigación") and Journey.available(sim,"Mundo") and not Journey.available(sim,"Ejército"),"Finishing the guide opens development and exploration before advanced warfare")
 	sim.s.era=1;check(Journey.available(sim,"Ejército") and Journey.available(sim,"Servicios"),"Later eras introduce military and service management")

@@ -24,6 +24,12 @@ func texts(node) -> Array:
 	if node is Button or node is Label:result.append(node.text)
 	for child in node.get_children():result.append_array(texts(child))
 	return result
+func button_with_source(node,source: String) -> Button:
+	if node is Button and node.get_meta("lang_text",{}).get("source","")==source:return node
+	for child in node.get_children():
+		var found=button_with_source(child,source)
+		if found!=null:return found
+	return null
 func collect(node):
 	if node.has_meta("lang_text"):
 		var source=node.get_meta("lang_text").source
@@ -47,6 +53,14 @@ func run():
 			check(app.bottom_buttons.size()==4 and not app.council_button.visible,"A new story has four primary actions "+locale+str(dimensions))
 			check(not app.resource_labels.knowledge.get_parent().get_parent().get_parent().visible,"Knowledge is hidden before the first steps "+locale+str(dimensions))
 			await capture("simple_village_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			app._open_tab("Pueblo");await settle()
+			var residents_button=button_with_source(app.side,"Conocer a los habitantes")
+			check(residents_button!=null,"First steps offer the residents list")
+			if residents_button!=null:residents_button.pressed.emit()
+			check(app.current_tab=="Habitantes" and button_with_source(app.side,"Conocer a los habitantes")==null,"Residents replaces the village introduction instead of appending to it")
+			app._context_back()
+			check(app.current_tab=="Pueblo","Back returns to the village introduction")
+			app._hide_context()
 			app._open_tab("Vida");await settle();app.Language.refresh(app)
 			check(("Fish" if locale=="en" else "Pescar") in texts(app.side),"Fishing is directly available "+locale+str(dimensions))
 			var drawer=app.context_panel.get_global_rect()
@@ -55,6 +69,10 @@ func run():
 			if tall:
 				check(absf(drawer.get_center().x-app.get_global_rect().get_center().x)<3.0 and drawer.size.x>=500.0,"Portrait drawer is centered and wider "+locale+str(dimensions))
 				check(drawer.position.y>=app.size.y*0.4,"Portrait keeps the upper world visible "+locale+str(dimensions))
+				app._notify("Prueba de aviso")
+				await settle()
+				check(app.toast_panel.get_global_rect().end.y<=drawer.position.y+1.0,"Portrait notice does not cover context actions "+locale+str(dimensions))
+				app.toast_panel.hide();app.toast_time=0.0
 			if locale=="en":collect(app)
 			await capture("simple_character_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
 			app._open_tab("Más");app._open_tab("Ejército")
