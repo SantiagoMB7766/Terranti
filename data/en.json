@@ -1049,5 +1049,9 @@
 	"Cambiar %d maderas por 3 alimentos": "Exchange %d wood for 3 food",
 	"No queda espacio para este intercambio en la mochila.": "Not enough room in your pack for this exchange.",
 	"El precio ha cambiado. Consulta la nueva oferta.": "The price has changed. Check the new offer.",
-	"Intercambio realizado: entregas %d unidades y recibes %d.": "Exchange completed: you give %d units and receive %d."
+	"Intercambio realizado: entregas %d unidades y recibes %d.": "Exchange completed: you give %d units and receive %d.",
+	"Progenitor registrado: %s": "Recorded parent: %s",
+	"Descendientes directos: %s": "Children: %s",
+	"Hermanos registrados: %s": "Recorded siblings: %s",
+	"No hay parentescos registrados.": "No family links recorded."
 }

@@ -35,7 +35,10 @@ static func profile(sim,id: int) -> Dictionary:
 	var v=visit.state(sim);var clan=visit.host(sim)
 	var identity=sim.Planet.Settlement.identity(v.target,int(v.clan),row.person)
 	var n=int(identity.hash());var age=sim.Planet.Settlement.age(row.person,sim.Clock.day(sim))
-	return {"name":row.person[2],"age":age,"clan":clan.name,"era":sim.Catalog.ERAS[int(clan.era)],"trait":TRAITS[posmod(n,TRAITS.size())],"role":"Niño" if age<16 else ROLES[posmod(floori(float(n)/TRAITS.size()),ROLES.size())],"visitor":sim.player().name,"food":int(clan.food),"wood":int(sim.Planet.timber_stock(clan)),"relations":clan.status}
+	var family=sim.Planet.Settlement.family(clan.settlement,id)
+	# Keep linguistic context bounded; full relationships remain in the census.
+	family.children=family.children.slice(0,6);family.siblings=family.siblings.slice(0,6)
+	return {"family":family,"name":row.person[2],"age":age,"clan":clan.name,"era":sim.Catalog.ERAS[int(clan.era)],"trait":TRAITS[posmod(n,TRAITS.size())],"role":"Niño" if age<16 else ROLES[posmod(floori(float(n)/TRAITS.size()),ROLES.size())],"visitor":sim.player().name,"food":int(clan.food),"wood":int(sim.Planet.timber_stock(clan)),"relations":clan.status}
 
 static func history(sim,id: int) -> Array:
 	if not sim.Districts.Visit.arrived(sim):return []

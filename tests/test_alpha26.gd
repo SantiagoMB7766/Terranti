@@ -26,6 +26,7 @@ func run():
 	check(Visit.nearest(sim)==id and Visit.nearest(sim,0.0)==0 and Visit.nearest(sim,-1.0)==0,"Nearest search preserves strict range")
 	var profile=Dialogue.profile(sim,id)
 	check(not profile.is_empty() and profile==Dialogue.profile(sim,id),"Resident profile is deterministic")
+	check(profile.has("family") and profile.family.has_all(["parent","children","siblings"]),"Language model receives bounded family context")
 	check(Visit.conversation_error(sim,id).is_empty(),"Nearby resident can talk")
 	var stock=sim.s.resources.duplicate(true);var bag=sim.s.districts.bag.duplicate(true)
 	check(Dialogue.record(sim,id,"Hola","Hola, viajero."),"Valid exchange is recorded")

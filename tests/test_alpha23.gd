@@ -30,6 +30,27 @@ func run():
 	check(ok,"Save with census passes JSON validation and restore")
 	if not ok:quit(1);return
 	check(Planet.census(restored,"PRT",0)==first,"Save round-trip preserves all foreign resident data")
+	var household={"next_id":5,"people":[[1,-30*360,"Ari"],[2,-8*360,"Lía"],[3,-4*360,"Milo"],[4,-24*360,"Nora"]]}
+	Settlement.ensure_families(household,0)
+	check(Settlement.valid(household,4,0),"Initial household has valid age-gapped family links")
+	check(Settlement.family(household,2).parent=="Ari" and "Lía" in Settlement.family(household,1).children and Settlement.family(household,3).parent=="Nora","Parent and child profiles share the same relationship")
+	var family_clan={"population":5,"settlement":household}
+	Settlement.reconcile_population(family_clan,17,"fixture",0)
+	check(household.parents.has("5") and Settlement.valid(household,5,0),"Newborn receives a living parent when eligible")
+	var links=household.parents.duplicate(true)
+	Settlement.reconcile_population(family_clan,17,"fixture",0)
+	check(household.parents==links,"Reopening never reassigns family links")
+	var corrupt=household.duplicate(true);corrupt.parents["2"]=2
+	check(not Settlement.valid(corrupt,5,0),"Self-parent link rejected")
+	corrupt=household.duplicate(true);corrupt.parents["2"]=9999
+	check(not Settlement.valid(corrupt,5,0),"Missing parent rejected")
+	corrupt=household.duplicate(true);corrupt.parents["1"]=2
+	check(not Settlement.valid(corrupt,5,0),"Younger parent and ancestry cycle rejected")
+	household.people.remove_at(0);Settlement.prune_families(household)
+	check(Settlement.valid(household,4,0) and Settlement.family(household,2).parent.is_empty(),"Death removes dangling living-parent links without inventing substitutes")
+	var old_census=copy(sim.s);old_census.planet.regions.PRT.clans[0].settlement.erase("parents")
+	var migrated=Sim.new()
+	check(migrated.restore(old_census) and Planet.census(migrated,"PRT",0).parents==first.parents,"Legacy census reconstructs deterministic links without changing population")
 	var initial_ids=[]
 	for person in census.people:initial_ids.append(int(person[0]))
 	var next_id=int(census.next_id)
