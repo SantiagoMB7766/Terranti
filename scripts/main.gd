@@ -1509,6 +1509,11 @@ func _settings():
 	_paragraph(content,"Usa un modelo de lenguaje instalado en Ollama. Conversa con libertad y puede proponer acciones que el juego comprueba. Sin modelo, la conversación sigue siendo sencilla.",14)
 	var model=LineEdit.new();model.text=str(preferences.values.local_model);model.placeholder_text="Nombre del modelo local instalado";model.custom_minimum_size=Vector2(230,44);content.add_child(model)
 	model.text_changed.connect(func(value):preferences.set_value("local_model",value.strip_edges().left(100)))
+	var compact_model=CheckButton.new();compact_model.text="Reducir retención del modelo local";compact_model.custom_minimum_size.y=44
+	compact_model.button_pressed=bool(preferences.values.local_low_memory)
+	compact_model.toggled.connect(func(enabled):preferences.set_value("local_low_memory",enabled))
+	content.add_child(compact_model)
+	_paragraph(content,"Reduce el historial enviado y libera antes el modelo de la memoria. Puede aumentar la espera al volver a conversar.",13,MUTED)
 	var model_status=_paragraph(content,"",13)
 	var model_test={"request":null}
 	var choose=OptionButton.new();choose.custom_minimum_size.y=44;choose.hide();content.add_child(choose)
@@ -1533,7 +1538,7 @@ func _settings():
 		if is_instance_valid(model_test.request):return
 		var chosen=model.text.strip_edges()
 		if chosen.is_empty():model_status.text="Selecciona un modelo en Ajustes.";return
-		var window=modal;var narrator=Narrator.new();add_child(narrator);model_test.request=narrator
+		var window=modal;var narrator=Narrator.new();narrator.low_memory=bool(preferences.values.local_low_memory);add_child(narrator);model_test.request=narrator
 		prepare_button.disabled=true;detect_button.disabled=true;model.editable=false;choose.disabled=true;cancel_test.show()
 		model_status.text="Cargando y probando el modelo local…"
 		var on_hide=func():
@@ -2042,7 +2047,7 @@ func _foreign_chat(id: int):
 		var session=sim;var actor=int(sim.s.player);var window=modal;var v=Districts.Visit.state(sim);var destination=str(v.target);var clan_index=int(v.clan)
 		var turns=ForeignDialogue.history(sim,id);turns.append({"who":"player","text":message})
 		send.disabled=true;input.editable=false;cancel.show();status.text=Language.text("Esperando al modelo local… %d s" % 0)
-		var narrator=Narrator.new();add_child(narrator);pending.request=narrator;pending.started=Time.get_ticks_msec();timer.start()
+		var narrator=Narrator.new();narrator.low_memory=bool(preferences.values.local_low_memory);add_child(narrator);pending.request=narrator;pending.started=Time.get_ticks_msec();timer.start()
 		var on_hide=func():
 			if not window.visible and is_instance_valid(narrator):narrator.abort()
 		window.visibility_changed.connect(on_hide)
@@ -2156,7 +2161,7 @@ func _chat(id: int):
 			send.disabled=true;input.editable=false;input.text=message;cancel.show();status.text=Language.text("Esperando al modelo local… %d s" % 0)
 			var window=modal;var session=sim;var actor=int(sim.s.player)
 			var turns=sim.s.dialogue.threads.get(str(id),[]).filter(func(turn):return int(turn.get("actor",actor))==actor);turns.append({"who":"player","text":message})
-			var narrator=Narrator.new();add_child(narrator);pending.request=narrator;pending.started=Time.get_ticks_msec();timer.start()
+			var narrator=Narrator.new();narrator.low_memory=bool(preferences.values.local_low_memory);add_child(narrator);pending.request=narrator;pending.started=Time.get_ticks_msec();timer.start()
 			var on_hide=func():
 				if not window.visible and is_instance_valid(narrator):narrator.abort()
 			window.visibility_changed.connect(on_hide)

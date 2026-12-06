@@ -8,9 +8,12 @@ const CONTEXT_TOKENS=2048
 const REPLY_TOKENS=144
 const HISTORY_LIMIT=6
 const KEEP_ALIVE="10m"
+const COMPACT_KEEP_ALIVE="1m"
+const COMPACT_HISTORY_LIMIT=3
 signal exchange_finished(response: Array)
 var port=11434
 var response_timeout=20.0
+var low_memory=false
 var last_error=""
 var metrics={}
 var waiting=false
@@ -49,13 +52,14 @@ func _exchange(path: String, payload: Dictionary, seconds: float, method: HTTPCl
 	if parser.parse(response[3].get_string_from_utf8())!=OK or not parser.data is Dictionary:last_error="Ollama devolvió datos no válidos.";return {}
 	return parser.data
 
-static func build_payload(model: String,system: String,history: Array,format_value={}) -> Dictionary:
+static func build_payload(model: String,system: String,history: Array,format_value={},compact: bool=false) -> Dictionary:
 	var messages=[{"role":"system","content":system}]
-	for row in history.slice(maxi(0,history.size()-HISTORY_LIMIT)):
+	var limit=COMPACT_HISTORY_LIMIT if compact else HISTORY_LIMIT
+	for row in history.slice(maxi(0,history.size()-limit)):
 		var content=str(row.text).left(300)
 		if row.who=="npc" and not str(row.get("outcome","")).is_empty():content+="\n[Game outcome: "+str(row.outcome).left(160)+"]"
 		messages.append({"role":"user" if row.who=="player" else "assistant","content":content})
-	var body={"model":model.strip_edges().left(100),"messages":messages,"stream":false,"keep_alive":KEEP_ALIVE,"options":{"num_predict":REPLY_TOKENS,"num_ctx":CONTEXT_TOKENS}}
+	var body={"model":model.strip_edges().left(100),"messages":messages,"stream":false,"keep_alive":COMPACT_KEEP_ALIVE if compact else KEEP_ALIVE,"options":{"num_predict":REPLY_TOKENS,"num_ctx":CONTEXT_TOKENS}}
 	if model.strip_edges().to_lower().begins_with("qwen3"):body.think=false
 	if not format_value.is_empty():body.format=format_value
 	return body
@@ -63,9 +67,11 @@ static func build_payload(model: String,system: String,history: Array,format_val
 func _content(model: String,system: String,history: Array,format_value={}) -> String:
 	last_error="";metrics={}
 	if model.strip_edges().is_empty():last_error="Selecciona un modelo en Ajustes.";return ""
-	var value=await _exchange("/api/chat",build_payload(model,system,history,format_value),response_timeout)
+	var started=Time.get_ticks_usec()
+	var value=await _exchange("/api/chat",build_payload(model,system,history,format_value,low_memory),response_timeout)
+	metrics["wall_duration"]=float(Time.get_ticks_usec()-started)*1000.0
 	if value.is_empty():return ""
-	for key in ["total_duration","load_duration","prompt_eval_duration","eval_duration","eval_count"]:
+	for key in ["total_duration","load_duration","prompt_eval_duration","prompt_eval_count","eval_duration","eval_count"]:
 		var number=value.get(key,0)
 		metrics[key]=float(number) if number is float or number is int else 0.0
 	if not value.get("message") is Dictionary or not value.message.get("content") is String:last_error="El modelo no devolvió texto.";return ""
@@ -85,7 +91,9 @@ func timing_text() -> String:
 	var loading=float(metrics.get("load_duration",0))/1e9
 	var generation=float(metrics.get("eval_duration",0))/1e9
 	var rate=float(metrics.get("eval_count",0))/generation if generation>0 else 0.0
-	return "Total %.1f s · Carga %.1f s · %.1f tokens/s" % [elapsed,loading,rate]
+	var wall=float(metrics.get("wall_duration",0))/1e9
+	var prompt=float(metrics.get("prompt_eval_duration",0))/1e9
+	return "Espera %.1f s · Motor %.1f s · Carga %.1f s · Contexto %.1f s · %.1f tokens/s" % [wall,elapsed,loading,prompt,rate]
 
 static func decode(content: String) -> Dictionary:
 	var parser=JSON.new()

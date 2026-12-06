@@ -40,6 +40,15 @@ func run():
  check(payload.think==false and payload.keep_alive=="10m" and payload.options.num_ctx==2048 and payload.options.num_predict==144,"A Qwen3 chat uses the faster local settings")
  var prepared=await request.prepare("qwen3:1.7b")
  check(prepared and request.metrics.get("eval_count",0)==50 and request.response_timeout==20.0,"Preparation uses real structured generation, reports timing and restores normal timeout")
+ check(request.metrics.get("wall_duration",0)>0 and request.metrics.get("prompt_eval_count",0)==20,"Timing distinguishes wall time and prompt tokens")
+ var original=history.duplicate(true)
+ var compact=Narrator.build_payload("qwen3:1.7b","context",history,Narrator.SCHEMA,true)
+ check(compact.messages.size()==4 and compact.messages.back().content=="Hola 29" and compact.keep_alive=="1m","Memory-saving profile limits recent history and model retention")
+ check(compact.options==payload.options and compact.format==payload.format and history==original,"Memory profile preserves schema, context and stored history")
+ request.low_memory=true
+ action=await request.converse("structured",{"name":"Iris"},history)
+ check(action.get("action",{}).get("type")=="follow","Compact profile works with structured dialogue")
+ request.low_memory=false
  create_timer(0.05).timeout.connect(request.abort)
  result=await request._content("timeout","context",history)
  check(result.is_empty() and request.last_error=="Petición cancelada." and not request.waiting,"Cancelling a pending request resolves the coroutine without a reply")

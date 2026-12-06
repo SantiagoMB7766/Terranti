@@ -117,10 +117,11 @@ static func context(sim,id: int) -> Dictionary:
 	for item in [[0,"Valiente","Prudente"],[1,"Curioso","Tradicional"],[2,"Sociable","Reservado"],[3,"Resistente","Delicado"]]:
 		traits.append(Language.text(item[1] if a.traits[item[0]]>0.5 else item[2]))
 	var partner=sim.person(int(a.partner));var children=[]
-	for child in sim.living_children(id).slice(0,4):children.append(str(child.name))
+	var living=sim.living_children(id)
+	for child in living.slice(0,4):children.append(str(child.name))
 	var pending=sim.s.requests.get(str(id),{})
 	var party=sim.s.districts.get("party",{})
-	return {"name":a.name,"age":int(a.age),"job":Language.text(Civ.job_name(str(a.role),sim.era_for(int(a.house)))),"era":Civ.ERAS[sim.era_for(int(a.house))],"health":int(a.health),"hunger":int(a.hunger),"energy":int(a.energy),"mood":int(a.mood),"personality":traits,"goal":Language.text(Mind.goal_label(str(a.get("mind",{}).get("goal","craft")))),"relationship":sim.relationship(id),"player":p.name,"player_is_ruler":sim.can_govern(),"same_clan":a.house==p.house,"food":int(sim.stock_for(int(a.house)).food),"memories":memories,"task":Language.text(str(a.task)),"partner":str(partner.get("name","")),"children":children,"children_count":sim.living_children(id).size(),"in_travel_party":party.has(str(id)),"party_size":party.size(),"favor":sim.request_description(id) if not pending.is_empty() else ""}
+	return {"name":a.name,"age":int(a.age),"job":Language.text(Civ.job_name(str(a.role),sim.era_for(int(a.house)))),"era":Civ.ERAS[sim.era_for(int(a.house))],"health":int(a.health),"hunger":int(a.hunger),"energy":int(a.energy),"mood":int(a.mood),"personality":traits,"goal":Language.text(Mind.goal_label(str(a.get("mind",{}).get("goal","craft")))),"relationship":sim.relationship(id),"player":p.name,"player_is_ruler":sim.can_govern(),"same_clan":a.house==p.house,"food":int(sim.stock_for(int(a.house)).food),"memories":memories,"task":Language.text(str(a.task)),"partner":str(partner.get("name","")),"children":children,"children_count":living.size(),"in_travel_party":party.has(str(id)),"party_size":party.size(),"favor":sim.request_description(id) if not pending.is_empty() else ""}
 
 static func apply_model(sim,id: int,message: String,value: Dictionary) -> Dictionary:
 	if Narrator.decode(JSON.stringify(value)).is_empty():return {"error":"El modelo no devolvió una respuesta válida. No se ha aplicado ninguna acción."}
