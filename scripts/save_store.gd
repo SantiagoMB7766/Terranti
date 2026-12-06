@@ -64,16 +64,17 @@ static func save_state(simulation, path: String = PATH) -> bool:
 	var temporary=_read_json(path+".tmp")
 	var recover=simulation.validate(temporary) and (not live_valid or float(temporary.get("saved_at",0))>live_time)
 	temporary=null
-	if recover:
-		if not _publish_temp(simulation,path,full,live_valid):return false
-		live_valid=true
-	# If the sole good save is a backup temporary, preserve it before writing another.
+	# Retain the established independent second-copy guarantee for a sole
+	# recoverable file before any promotion or overwrite.
 	if not live_valid and not _valid_file(simulation,path+".bak") and not _valid_file(simulation,path+".bak2"):
 		for suffix in [".tmp",".bak.tmp",".bak2.tmp"]:
 			if _valid_file(simulation,path+suffix):
 				if DirAccess.copy_absolute(full+suffix,full+".bak2")!=OK or not _valid_file(simulation,path+".bak2"):
 					last_error="No se pudo proteger el guardado recuperado.";return false
 				break
+	if recover:
+		if not _publish_temp(simulation,path,full,live_valid):return false
+		live_valid=true
 	simulation.s.rng=str(simulation.rng.state)
 	simulation.s.saved_at=Time.get_unix_time_from_system()
 	var payload=JSON.stringify(simulation.s,"",true,true)

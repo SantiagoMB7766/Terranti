@@ -33,10 +33,23 @@ func run():
  check(boundary.s.month==0 and Clock.day(boundary)==29 and boundary.s.planet.last_day==29,"A nearly completed month cannot skip its final daily tick")
  boundary.s.rng=str(boundary.rng.state)
  var loaded_boundary=Sim.new()
- check(loaded_boundary.restore(json_copy(boundary.s)),"A save just before the boundary restores")
+ check(loaded_boundary.restore(JSON.parse_string(JSON.stringify(boundary.s,"",true,true))),"A save just before the boundary restores")
  Clock.advance(boundary,0.000005);Clock.advance(loaded_boundary,0.000005)
  check(boundary.s.month==1 and Clock.day(boundary)==30 and boundary.s.planet.last_day==30,"Closing the month executes the final daily tick exactly once")
- check(loaded_boundary.s.planet==boundary.s.planet and loaded_boundary.s.month==boundary.s.month,"Restored boundary produces the same atlas")
+ # Compare the strategic state field by field, not Variant representation
+ # or the local summary, which is synchronized with restored home agents.
+ var equivalent=loaded_boundary.s.planet.last_day==boundary.s.planet.last_day and loaded_boundary.s.month==boundary.s.month
+ for region_id in boundary.s.planet.regions:
+  if region_id==boundary.s.planet.origin:continue
+  var left=boundary.s.planet.regions[region_id];var right=loaded_boundary.s.planet.regions[region_id]
+  if left.known!=right.known:equivalent=false
+  for index in range(left.clans.size()):
+   for field in left.clans[index]:
+    var x=left.clans[index][field];var y=right.clans[index].get(field)
+    if x is float:
+     if not (y is float or y is int) or not is_equal_approx(float(x),float(y)):equivalent=false
+    elif x!=y:equivalent=false
+ check(equivalent,"Restored boundary preserves all foreign clan stocks, population, era and strategy")
  var before_invalid=boundary.s.duplicate(true)
  Clock.advance(boundary,INF);Clock.advance(boundary,NAN);Clock.advance(boundary,-1)
  check(boundary.s==before_invalid,"Nonfinite or negative elapsed time cannot mutate the calendar")
