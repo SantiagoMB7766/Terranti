@@ -154,6 +154,15 @@ func run():
 	check(not sim.validate(malformed),"Unknown manufacturing priorities are rejected")
 	malformed=sim.s.duplicate(true);malformed.civilization.technologies=["unrecognized"]
 	check(not sim.validate(malformed),"Unknown research data is rejected")
+	# Noncanonical identity aliases must not duplicate stocks or reserve jobs.
+	for field in ["stocks","fish","priority","jobs"]:
+		malformed=sim.s.duplicate(true)
+		match field:
+			"stocks":malformed.crafting.stocks["01"]=malformed.crafting.stocks["1"]
+			"fish":malformed.crafting.fish["+1"]=50
+			"priority":malformed.crafting.priority["01"]="flint_tools"
+			"jobs":malformed.crafting.jobs["0"+str(int(sim.s.agents[4].id))]={"recipe":"flint_tools","progress":0,"house":1}
+		check(not sim.validate(malformed),"Noncanonical crafting identity rejected: "+field)
 	# Ownership changes must not duplicate the new inventories.
 	sim=fresh();Craft.stock(sim,1).copper=7;sim.renounce_crown()
 	check(Craft.amount(sim,int(sim.s.house),"copper")==7 and Craft.amount(sim,1,"copper")==0,"Manufacturing stocks transfer to the new government without duplication")

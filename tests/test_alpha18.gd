@@ -35,6 +35,12 @@ func run():
 	a.x=63;a.y=22.5;sim.player().x=63.5;sim.player().y=22.5
 	check(sim.Districts.cross(sim,Vector2i(1,0)).begins_with("Llegas"),"A nearby invited companion crosses with the player")
 	check(sim.visible_agents().size()==2 and sim.Caravan.away(sim,int(a.id)),"The companion appears outside and stops working at home")
+	var invalid_party=copy(sim.s)
+	invalid_party.districts.party["0"+str(int(a.id))]=invalid_party.districts.party[str(int(a.id))]
+	check(not sim.validate(invalid_party),"A travel companion cannot appear twice under aliased identity keys")
+	var invalid_dialogue=copy(sim.s)
+	invalid_dialogue.dialogue.gifts["0"+str(int(a.id))]=1
+	check(not sim.validate(invalid_dialogue),"Dialogue cooldowns reject noncanonical identities")
 	food=sim.s.districts.bag.food;sim.day_tick()
 	check(sim.s.districts.bag.food==food-2,"Travelling companions consume real daily rations")
 	var loaded=Sim.new();check(loaded.restore(copy(sim.s)) and loaded.visible_agents().size()==2,"A travelling group survives save and reload")

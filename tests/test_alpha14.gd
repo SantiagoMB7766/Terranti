@@ -18,6 +18,14 @@ func copy(v):return JSON.parse_string(JSON.stringify(v))
 func finish(sim):
  var id=str(int(sim.s.house));var key=sim.s.research.jobs[id].key
  Research.tick(sim,Research.duration(key)*3)
+# Reference implementation of the earlier per-project population scan.
+func reference_rate(sim,house: int) -> float:
+ var rate=0.0
+ for a in sim.s.agents:
+  if a.house!=house or a.health<=0 or a.age<16 or a.energy<15 or a.hunger>=80 or not sim.Society.detained(sim,int(a.id)).is_empty() or sim.Planet.away(sim,int(a.id)):continue
+  if a.role in ["Sabio","Maestro","Investigador"]:rate=maxf(rate,1.0+minf(0.5,float(a.skills[3])*0.025))
+  elif a.role in ["Gobernante","Consejero"]:rate=maxf(rate,0.4)
+ return rate
 func run():
  check(Clock.MONTH_SECONDS*12==3600 and Clock.DAY_SECONDS==10,"A game year lasts exactly one played hour at 1x")
  check(Clock.SPEEDS==[0.5,1.0,2.0,4.0,8.0],"Only the requested slow and fast speeds are offered")
@@ -95,6 +103,22 @@ func run():
  for a in sim.s.agents:
   if a.house==2 and a.role=="Guardián":enemy_guard=a;break
  sim.s.families[1].technologies.append("spear_drill");Craft.add(sim,2,"weapons",1)
+ # Vary skills, eligibility and roles across simultaneous clan projects.
+ var benchmark=fresh()
+ var random=RandomNumberGenerator.new();random.seed=83014
+ for house in [1,2,3]:benchmark.s.research.jobs[str(house)]={"key":"fine_tools","progress":0.0}
+ var equivalent=true
+ for iteration in range(96):
+  for a in benchmark.s.agents:
+   a.role=["Recolector","Sabio","Maestro","Investigador","Gobernante","Consejero"][random.randi_range(0,5)]
+   a.age=random.randi_range(10,45);a.health=random.randi_range(0,100)
+   a.hunger=random.randi_range(0,100);a.energy=random.randi_range(0,100);a.skills[3]=random.randf_range(0,20)
+  var rates=Research.active_rates(benchmark)
+  for house in [1,2,3]:
+   if rates[house]!=reference_rate(benchmark,house):equivalent=false
+ check(equivalent,"Single-pass research rates match the reference in 288 clan scenarios")
+ var alias=copy(benchmark.s);alias.research.jobs["01"]=alias.research.jobs["1"]
+ check(not Research.valid(alias.research,3),"Research rejects duplicate numeric identity aliases")
  var player_food=float(sim.s.resources.food);var rival_food=float(sim.stock_for(2).food)
  var result=sim._equip_guard(int(enemy_guard.id),"spearman",2)
  check(result.begins_with(enemy_guard.name) and sim.s.resources.food==player_food,"An AI clan does not charge the player's food for its troops")

@@ -16,21 +16,21 @@ static func valid(v) -> bool:
 	for k in ["threads","tensions"]:
 		if not v[k] is Dictionary or v[k].size()>160:return false
 	for key in v.threads:
-		if not str(key).is_valid_int() or not v.threads[key] is Array or v.threads[key].size()>24:return false
+		if not Checks.id_key(key) or not v.threads[key] is Array or v.threads[key].size()>24:return false
 		for row in v.threads[key]:
 			if not row is Dictionary or row.get("who","") not in ["player","npc"] or not row.get("text") is String or row.text.length()>900:return false
 			if not row.get("outcome","") is String or row.get("outcome","").length()>240:return false
 			if row.has("actor") and (not Checks.integer(row.actor) or row.actor<1):return false
 			if not row.get("speaker","") is String or row.get("speaker","").length()>120:return false
 	for key in v.tensions:
-		if not str(key).is_valid_int() or not v.tensions[key] is Dictionary:return false
+		if not Checks.id_key(key) or not v.tensions[key] is Dictionary:return false
 		for field in ["remaining","cooldown"]:
 			var n=v.tensions[key].get(field)
 			if not Checks.number(n) or n<0 or n>120:return false
 	for field in ["orders","gifts"]:
 		if not v.get(field,{}) is Dictionary or v.get(field,{}).size()>160:return false
 		for key in v.get(field,{}):
-			if not str(key).is_valid_int() or int(key)<1:return false
+			if not Checks.id_key(key):return false
 			var value=v[field][key]
 			if field=="gifts":
 				if not Checks.integer(value) or value<0:return false
