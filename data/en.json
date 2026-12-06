@@ -1062,5 +1062,16 @@
 	"%d años · %s": "Age %d · %s",
 	"Cerrar conversación": "Close conversation",
 	"Recibiendo respuesta del modelo… %d s": "Receiving model response… %d s",
-	"Primer fragmento %.1f s": "First fragment %.1f s"
+	"Primer fragmento %.1f s": "First fragment %.1f s",
+	"Economía del clan": "Clan economy",
+	"Previsión del próximo día": "Next day forecast",
+	"Alimentos producidos: %.1f": "Food produced: %.1f",
+	"Consumo de alimentos: %.1f": "Food consumed: %.1f",
+	"Balance de alimentos: %.1f": "Food balance: %.1f",
+	"Madera producida: %.1f": "Wood produced: %.1f",
+	"Reservas previstas": "Projected stores",
+	"El clan prioriza la comida por escasez.": "The clan prioritizes food due to scarcity.",
+	"La guerra reduce la producción.": "War reduces production.",
+	"Estimación antes de comercio, tributos, gastos de guerra y cambios de población.": "Estimate before trade, tribute, war costs and population changes.",
+	"Población: %d": "Population: %d"
 }

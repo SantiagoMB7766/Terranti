@@ -108,6 +108,22 @@ func run():
 	var depleted=base.duplicate(true);depleted.food=0.0;depleted.war=1
 	Planet.produce_day(depleted,winter)
 	check(depleted.food==0.0 and depleted.wood>=0.0,"Winter and war cannot make stock negative")
+	# Forecast uses the exact production rules, without modifying input.
+	var forecast_ok=true;var forecast_cases=0
+	for population in [0,8,40,250]:
+		for era in [0,4,9]:
+			for season in [-0.12,0.0,0.12]:
+				for stock in [0.0,10.0,999.0,1000.0]:
+					for war in [false,true]:
+						var sample={"population":population,"era":era,"food":stock,"wood":stock,"war":1 if war else -1,"status":"peace"}
+						var snapshot=sample.duplicate(true)
+						var forecast=Planet.production_forecast(sample,season)
+						if sample!=snapshot:forecast_ok=false
+						Planet.produce_day(sample,season)
+						if forecast.food_after!=sample.food or forecast.wood_after!=sample.wood:forecast_ok=false
+						if not is_equal_approx(forecast.food_delta,sample.food-stock) or not is_equal_approx(forecast.wood_delta,sample.wood-stock):forecast_ok=false
+						forecast_cases+=1
+	check(forecast_ok,"Read-only forecast matches actual production in "+str(forecast_cases)+" scenarios")
 	# The calendar guard prevents duplicate production for the same day.
 	var once=host.duplicate(true);Planet.day_tick(sim)
 	check(host==once,"Repeated day tick does not produce resources twice")

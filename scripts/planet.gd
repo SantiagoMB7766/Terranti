@@ -338,6 +338,19 @@ static func food_season(day: int,latitude: float) -> float:
 	var climate=clampf(latitude/60.0,-1.0,1.0)
 	return -0.12*climate*cos(TAU*float(posmod(day,360))/360.0)
 
+const FOOD_CONSUMPTION=0.20
+
+static func food_rate(era: float,season: float,shortage: bool,at_war: bool) -> float:
+	var rate=0.28+0.01*era+season
+	if shortage:rate+=0.03
+	return rate*0.7 if at_war else rate
+
+static func wood_rate(shortage: bool,at_war: bool) -> float:
+	var rate=0.04
+	if shortage:rate*=0.5
+	if at_war:rate*=0.5
+	return rate
+
 # Aggregate production and household consumption use the existing atlas stocks.
 # Visiting or materializing a census must not change this calculation.
 static func produce_day(clan: Dictionary,season: float):
@@ -349,16 +362,21 @@ static func produce_day(clan: Dictionary,season: float):
 	var at_war=int(clan.war)>=0 or clan.status=="war"
 	# Baseline gross yield 0.28 and consumption 0.20 retain the old
 	# average net yield of 0.08 per resident in the earliest peacetime era.
-	var gross_rate=0.28+0.01*era+season
-	var wood_rate=0.04
-	if shortage:
-		gross_rate+=0.03
-		wood_rate*=0.5
-	if at_war:
-		gross_rate*=0.7
-		wood_rate*=0.5
-	clan.food=clampf(old_food+population*(gross_rate-0.20),0.0,1000.0)
-	clan.wood=clampf(old_wood+population*wood_rate,0.0,1000.0)
+	clan.food=clampf(old_food+population*(food_rate(era,season,shortage,at_war)-FOOD_CONSUMPTION),0.0,1000.0)
+	clan.wood=clampf(old_wood+population*wood_rate(shortage,at_war),0.0,1000.0)
+
+# Read-only projection, before trade, tribute, war expenditure or population changes.
+# Allocate a report only on explicit inspection; no extra per-clan saved state.
+static func production_forecast(clan: Dictionary,season: float) -> Dictionary:
+	var population=float(clan.population)
+	var food=float(clan.food);var wood=timber_stock(clan)
+	var shortage=population>0.0 and food<population*0.5
+	var at_war=int(clan.war)>=0 or clan.status=="war"
+	var rate=food_rate(float(clan.era),season,shortage,at_war)
+	var timber=population*wood_rate(shortage,at_war)
+	var after_food=clampf(food+population*(rate-FOOD_CONSUMPTION),0.0,1000.0)
+	var after_wood=clampf(wood+timber,0.0,1000.0)
+	return {"gross_food":population*rate,"consumption":population*FOOD_CONSUMPTION,"gross_wood":timber,"food_after":after_food,"wood_after":after_wood,"food_delta":after_food-food,"wood_delta":after_wood-wood,"shortage":shortage,"at_war":at_war}
 
 static func day_tick(sim):
 	ensure(sim);var day=Clock.day(sim)
