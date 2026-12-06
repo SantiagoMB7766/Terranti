@@ -61,9 +61,28 @@ func run():
 	check(not Settlement.valid(corrupt,5,0),"Missing parent rejected")
 	corrupt=household.duplicate(true);corrupt.parents["1"]=2
 	check(not Settlement.valid(corrupt,5,0),"Younger parent and ancestry cycle rejected")
-	household.people.remove_at(0);Settlement.prune_families(household)
-	check(Settlement.valid(household,4,0) and Settlement.family(household,2).parent.is_empty(),"Death removes dangling living-parent links without inventing substitutes")
-	check(household.partners.is_empty(),"Death removes both sides of the partnership")
+	var departed_parent=household.people.pop_front()
+	Settlement.prune_families(household,{1:departed_parent})
+	var retained=Settlement.family(household,2)
+	check(Settlement.valid(household,4,0) and retained.parent=="Ari" and not retained.parent_present,"Departed parent retains a compact known identity")
+	check(household.partners.is_empty(),"Departure removes both sides of the partnership")
+	var historical=copy(household)
+	Settlement.restore_types(historical,0)
+	check(historical==household and Settlement.valid(historical,4,0),"Archived identities survive JSON round trip")
+	var stale=household.duplicate(true);stale.parent_archive["999"]=[-30*360,"Unknown"]
+	check(not Settlement.valid(stale,4,0),"Unknown archive identity rejected")
+	stale=household.duplicate(true);stale.parent_archive["1"][0]=0
+	check(not Settlement.valid(stale,4,0),"Archived parent must precede child's birth")
+	stale=household.duplicate(true);stale.parent_archive["4"]=[-24*360,"Nora"]
+	check(not Settlement.valid(stale,4,0),"Living identity cannot be archived")
+	# Preserve common parentage after a departure; discard archives when
+	# no living child references them, regardless of years played.
+	var departed_siblings={"next_id":4,"people":[[2,-24*360,"Lía"],[3,-20*360,"Milo"]],"parents":{"2":1,"3":1}}
+	Settlement.prune_families(departed_siblings,{1:[1,-50*360,"Ari"]})
+	Settlement.ensure_partners(departed_siblings,0)
+	check(Settlement.valid(departed_siblings,2,0) and departed_siblings.partners.is_empty() and Settlement.family(departed_siblings,2).siblings==["Milo"],"Recorded siblings remain known after parental departure")
+	departed_siblings.people.clear();Settlement.prune_families(departed_siblings)
+	check(not departed_siblings.has("parent_archive") and departed_siblings.parents.is_empty(),"No unreferenced archives accumulate")
 	var old_census=copy(sim.s);old_census.planet.regions.PRT.clans[0].settlement.erase("parents");old_census.planet.regions.PRT.clans[0].settlement.erase("partners")
 	var migrated=Sim.new()
 	check(migrated.restore(old_census) and Planet.census(migrated,"PRT",0).parents==first.parents and Planet.census(migrated,"PRT",0).partners==first.partners,"Legacy census reconstructs deterministic links without changing population")

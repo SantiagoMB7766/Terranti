@@ -1997,7 +1997,9 @@ func _foreign_resident(id: int):
 	var family=Planet.Settlement.family(clan.settlement,id)
 	_section(content,"Familia")
 	if not family.partner.is_empty():_paragraph(content,"Pareja: %s" % family.partner,14,TEXT)
-	if not family.parent.is_empty():_paragraph(content,"Progenitor registrado: %s" % family.parent,14,TEXT)
+	if not family.parent.is_empty():
+		var label="Progenitor registrado: %s" if family.parent_present else "Progenitor que ya no reside aquí: %s"
+		_paragraph(content,label % family.parent,14,TEXT)
 	if not family.children.is_empty():_paragraph(content,"Descendientes directos: %s" % ", ".join(family.children),14,TEXT)
 	if not family.siblings.is_empty():_paragraph(content,"Hermanos registrados: %s" % ", ".join(family.siblings),14,TEXT)
 	if family.parent.is_empty() and family.partner.is_empty() and family.children.is_empty() and family.siblings.is_empty():
