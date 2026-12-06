@@ -1652,7 +1652,7 @@ func validate(raw) -> bool:
 		for field in ["title","speaker","body"]:
 			if not raw.pending[field] is String:return false
 		for field in ["house","subject"]:
-			if raw.pending.has(field) and not Checks.number(raw.pending[field]):return false
+			if raw.pending.has(field) and not Checks.integer(raw.pending[field]):return false
 		if raw.pending.has("house") and (raw.pending.house<1 or raw.pending.house>raw.families.size()):return false
 		for choice in raw.pending.choices:
 			if not choice is Dictionary or not choice.get("text") is String or not choice.get("effects") is Dictionary:return false
@@ -1680,7 +1680,7 @@ func validate(raw) -> bool:
 	if int(raw.house)<1 or int(raw.house)>raw.families.size() or int(raw.era)<0 or int(raw.era)>Civ.max_era(raw):return false
 	if raw.relations.is_empty() or raw.relations.size()>30 or raw.memorial.size()>80 or not raw.get("stats",{}) is Dictionary or not raw.get("pending",{}) is Dictionary:return false
 	for key in ["births","deaths","decisions","succession","battles"]:
-		if not raw.stats.has(key) or not Checks.number(raw.stats[key]):return false
+		if not Checks.integer(raw.stats.get(key)) or raw.stats[key]<0:return false
 	if not raw.get("social",{}) is Dictionary or not raw.get("requests",{}) is Dictionary:return false
 	if raw.get("social",{}).size()>25600 or raw.get("requests",{}).size()>160:return false
 	for key in raw.get("requests",{}):
@@ -1692,7 +1692,7 @@ func validate(raw) -> bool:
 	for i in range(raw.families.size()):
 		var family=raw.families[i]
 		if not family is Dictionary or not family.has_all(["id","name","leader","color","status"]):return false
-		if family.id!=i+1 or not Checks.number(family.leader) or not family.name is String or not family.color is String:return false
+		if not Checks.integer(family.id) or family.id!=i+1 or not Checks.integer(family.leader) or family.leader<0 or not family.name is String or not family.color is String:return false
 	for b in raw.buildings:
 		if not b is Dictionary or not b.has_all(["id","kind","x","y","house","progress"]):return false
 		if not Checks.integer(b.x) or not Checks.integer(b.y):return false
@@ -1703,7 +1703,7 @@ func validate(raw) -> bool:
 		if not Checks.number(b.progress) or float(b.progress)<0 or float(b.progress)>1:return false
 	for rel in raw.relations:
 		if not rel is Dictionary or not rel.has_all(["house","status","opinion","grievance","tribute","captured"]):return false
-		if not Checks.number(rel.house) or not Checks.number(rel.opinion) or not Checks.number(rel.grievance) or not Checks.number(rel.tribute):return false
+		if not Checks.integer(rel.house) or not Checks.number(rel.opinion) or not Checks.number(rel.grievance) or not Checks.number(rel.tribute):return false
 		if rel.has("siege") and (not Checks.number(rel.siege) or rel.siege<0 or rel.siege>100):return false
 		if rel.has("strategy") and not ClanMind.valid(rel.strategy):return false
 		if int(rel.house)<1 or int(rel.house)>raw.families.size() or rel.status not in ["peace","war","trade","vassal"]:return false
@@ -1739,8 +1739,9 @@ func validate(raw) -> bool:
 		for point in a.path:
 			if not point is Array or point.size()!=2:return false
 			if not Checks.number(point[0]) or not Checks.number(point[1]):return false
-		for link in a.parents+a.children:
-			if not Checks.number(link):return false
+		for field in ["parents","children"]:
+			for link in a[field]:
+				if not Checks.integer(link):return false
 		for key in ["gender","eyes","accessory"]:
 			if a.look.has(key) and (not Checks.integer(a.look[key]) or a.look[key]<0 or a.look[key]>(5 if key=="accessory" else 3)):return false
 		if a.has("former_role") and not a.former_role is String:return false
@@ -1760,7 +1761,7 @@ func validate(raw) -> bool:
 		for thought in a.thoughts:
 			if not thought is Dictionary or not thought.get("task") is String or not Checks.number(thought.get("value")):return false
 		for key in ["skin","hair","style","beard","cloth"]:
-			if not a.look.has(key) or not Checks.number(a.look[key]) or int(a.look[key])<0 or int(a.look[key])>6:return false
+			if not Checks.integer(a.look.get(key)) or a.look[key]<0 or a.look[key]>6:return false
 	for link in raw.get("social",{}).values():
 		if not Checks.number(link):return false
 	for e in raw.events:
@@ -1805,7 +1806,7 @@ func validate(raw) -> bool:
 	for b in raw.buildings:
 		if int(b.id)<=0 or int(raw.next_building)<=int(b.id) or building_ids.has(int(b.id)):return false
 		building_ids[int(b.id)]=true
-	if raw.has("ruler") and (not Checks.number(raw.ruler) or not ids.has(int(raw.ruler))):return false
+	if raw.has("ruler") and (not Checks.integer(raw.ruler) or not ids.has(int(raw.ruler))):return false
 	if raw.has("districts") and not Districts.valid(raw.districts,raw):return false
 	if raw.has("month_progress") and (not Checks.number(raw.month_progress) or raw.month_progress<0 or raw.month_progress>=20):return false
 	return true

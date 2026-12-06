@@ -49,5 +49,18 @@ func run():
 	check(not sim.validate(bad),"Corrupt AI state rejected")
 	bad=sim.s.duplicate(true);bad.agents[4].mind.goal="unknown"
 	check(not sim.validate(bad),"Unknown AI goal rejected")
+	for field in ["stat_fraction","stat_negative","relation","leader","parent","look","ruler","schema"]:
+		bad=sim.s.duplicate(true)
+		match field:
+			"stat_fraction":bad.stats.decisions=1.5
+			"stat_negative":bad.stats.births=-1
+			"relation":bad.relations[0].house=1.5
+			"leader":bad.families[0].leader=1.5
+			"parent":bad.agents[4].parents=[1.5]
+			"look":bad.agents[4].look.skin=-0.5
+			"ruler":bad.ruler=1.5
+			"schema":bad.civilization.schema=2.5
+		check(not sim.validate(bad),"Invalid discrete state is rejected: "+field)
+	check(sim.validate(JSON.parse_string(JSON.stringify(sim.s,"",true,true))),"Integral JSON numeric representations remain valid")
 	print("TERRANTI_ALPHA08_DONE checks=%d failures=%d" % [checks,failures])
 	quit(1 if failures else 0)
