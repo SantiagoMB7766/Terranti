@@ -43,10 +43,10 @@ func run():
 	Visit.tick(sim,float(Visit.state(sim).remaining)+0.01)
 	check(Visit.arrived(sim) and sim.s.agents.size()==size_before,"Arrival loads existing census without adding home agents")
 	check(sim.visible_agents().size()==2 and sim.visible_buildings().is_empty(),"Only actual travelling agents are exposed to local gameplay")
-	var layout=Visit.layout(sim);var resident=layout.residents[0];var identity=int(resident.person[0])
-	for person in host.settlement.people:
-		if int(person[0])==identity:person[1]=-20*360
-	sim.visit_layout_key="";resident=Visit.resident(sim,identity)
+	var layout=Visit.layout(sim);var resident=layout.residents[0]
+	for row in layout.residents:
+		if sim.Planet.Settlement.age(row.person,Clock.day(sim))>=16:resident=row;break
+	var identity=int(resident.person[0])
 	check(not resident.is_empty() and sim.player_walkable(Vector2(resident.cell)+Vector2(0.5,0.5)),"Foreign identity is available at a walkable cell")
 	p.x=32.5;p.y=42.5
 	var bag=sim.s.districts.bag;var before_bag=bag.duplicate(true);var before_host=host.duplicate(true)

@@ -1956,6 +1956,13 @@ func _foreign_resident(id: int):
 	_paragraph(content,"Alimentos: %.0f · Madera: %.0f" % [float(clan.food),Planet.timber_stock(clan)],15,TEXT)
 	var profile=ForeignDialogue.profile(sim,id)
 	_paragraph(content,"%s · %s" % [profile.role,profile.trait],15,TEXT)
+	var family=Planet.Settlement.family(clan.settlement,id)
+	_section(content,"Familia")
+	if not family.parent.is_empty():_paragraph(content,"Progenitor registrado: %s" % family.parent,14,TEXT)
+	if not family.children.is_empty():_paragraph(content,"Descendientes directos: %s" % ", ".join(family.children),14,TEXT)
+	if not family.siblings.is_empty():_paragraph(content,"Hermanos registrados: %s" % ", ".join(family.siblings),14,TEXT)
+	if family.parent.is_empty() and family.children.is_empty() and family.siblings.is_empty():
+		_paragraph(content,"No hay parentescos registrados.",14,MUTED)
 	var talk_error=Districts.Visit.conversation_error(sim,id)
 	if talk_error.is_empty():_button(content,"Conversar",func():_foreign_chat(id),true)
 	var error=Districts.Visit.interaction_error(sim,id)

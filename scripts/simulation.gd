@@ -1871,7 +1871,7 @@ func restore(raw) -> bool:
 	# Restore integer identities in lazy foreign censuses, without generating new residents.
 	for region in s.planet.regions.values():
 		for clan in region.clans:
-			if clan.has("settlement"):Planet.Settlement.restore_types(clan.settlement)
+			if clan.has("settlement"):Planet.Settlement.restore_types(clan.settlement,int(s.planet.last_day))
 	_rebuild_roads()
 	for mission in s.planet.missions:
 		mission.people=mission.people.map(func(id):return int(id))
