@@ -39,6 +39,10 @@ func run():
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--visual-output="):output=arg.trim_prefix("--visual-output=")
 	if not output.is_empty():DirAccess.make_dir_recursive_absolute(output)
+	var painter=preload("res://scripts/world_view.gd")
+	var layers=[{"kind":"agent","y":20.0},{"kind":"animal","y":18.0},{"kind":"building","y":19.0}]
+	layers.sort_custom(painter.depth_before)
+	check(layers[0].kind=="animal" and layers[1].kind=="building" and layers[2].kind=="agent","Mixed world entities use the same depth order")
 	app=load("res://main.tscn").instantiate();root.add_child(app);app.smoke_mode=true;app.preferences.values.auto_pause=false;app.preferences.values.advanced=false;app.preferences.values.local_model=""
 	for dimensions in [Vector2i(1360,850),Vector2i(720,1280),Vector2i(1280,720)]:
 		root.size=dimensions;await settle()
