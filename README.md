@@ -91,7 +91,7 @@ Windows: `VERIFICAR_TERRANTI.cmd` o `VERIFICAR_TODO.cmd` para la batería larga.
 | 0.19 | Encargos, incorporación al grupo por diálogo, resultados reales, memoria por generación y seguimiento al regresar. |
 | 0.20 | Rutas mundiales, delegaciones, reservas extranjeras, tributos, crónica y corrección de misiones duplicadas. |
 | 0.21 | Recuperación de partidas, cachés de rutas, filtro de viajeros, censo y planos extranjeros, visita física, comercio presencial, movimiento y conversación individual. |
-| Posterior a 0.21 | Importación en GitHub, bloqueo de redirecciones HTTP, aislamiento de pruebas, gitignore y documentación unificada. |
+| Posterior a 0.21 | Importación en GitHub, bloqueo de redirecciones HTTP, aislamiento de pruebas, gitignore, documentación unificada e índice de habitantes extranjeros para consultas directas; búsqueda de proximidad sin raíces cuadradas. |
 
 El detalle de las versiones y los documentos anteriores permanece en el historial de Git; no duplicarlo en nuevos archivos de cambios.
 

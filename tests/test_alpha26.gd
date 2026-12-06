@@ -18,6 +18,12 @@ func run():
 	Visit.tick(sim,float(Visit.state(sim).remaining)+1)
 	var host=Visit.host(sim);var row=Visit.layout(sim).residents[0];var id=int(row.person[0]);var p=sim.player()
 	var point=Visit.position(sim,row);p.x=point.x;p.y=point.y
+	var all_indexed=true
+	for entry in Visit.layout(sim).residents:
+		if Visit.resident(sim,int(entry.person[0]))!=entry:all_indexed=false
+	check(all_indexed and Visit.layout(sim).by_id.size()==host.population,"Every resident is indexed exactly once")
+	check(Visit.resident(sim,999999999).is_empty(),"Unknown identity returns an empty row")
+	check(Visit.nearest(sim)==id and Visit.nearest(sim,0.0)==0 and Visit.nearest(sim,-1.0)==0,"Nearest search preserves strict range")
 	var profile=Dialogue.profile(sim,id)
 	check(not profile.is_empty() and profile==Dialogue.profile(sim,id),"Resident profile is deterministic")
 	check(Visit.conversation_error(sim,id).is_empty(),"Nearby resident can talk")
@@ -36,6 +42,7 @@ func run():
 	check(ok,"Conversation survives serialization")
 	if not ok:quit(1);return
 	check(Dialogue.history(loaded,id)==Dialogue.history(sim,id),"Reload preserves resident history")
+	check(Visit.resident(loaded,id).person==row.person,"Resident index is reconstructed after loading")
 	var invalid=copy(sim.s);invalid.planet.regions.PRT.clans[0].settlement.threads[str(id)][0].actor=-1
 	check(not sim.validate(invalid),"Invalid speaker identity is rejected")
 	invalid=copy(sim.s);invalid.planet.regions.PRT.clans[0].settlement.threads["99999999"]=invalid.planet.regions.PRT.clans[0].settlement.threads[str(id)]
@@ -53,4 +60,5 @@ func run():
 	check(walkable and moved,"Street motion stays on walkable cells and changes position")
 	host.population=0;sim.Planet.Settlement.reconcile_population(host,int(sim.s.seed),"PRT:0",sim.Clock.day(sim))
 	check(host.settlement.threads.is_empty(),"Departed identities have their histories removed")
+	check(Visit.resident(sim,id).is_empty() and Visit.layout(sim).by_id.is_empty() and Visit.nearest(sim)==0,"Population changes invalidate the resident index")
 	print("TERRANTI_ALPHA26_DONE checks=%d failures=%d" % [checks,failures]);quit(1 if failures else 0)

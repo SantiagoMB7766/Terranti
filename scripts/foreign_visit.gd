@@ -96,16 +96,19 @@ static func layout(sim) -> Dictionary:
 	if sim.visit_layout_key!=key:
 		sim.visit_layout_key=key;sim.visit_layout_cache=Layout.build(int(sim.s.seed),v.target,int(v.clan),clan)
 		var random=RandomNumberGenerator.new()
+		# Derived index shares the resident rows; rebuilt with the layout, never saved.
+		var by_id={}
 		for row in sim.visit_layout_cache.residents:
-			random.seed=int(sim.s.seed)^int(v.target.hash())^(int(v.clan)*73856093)^int(row.person[0])
+			var id=int(row.person[0])
+			random.seed=int(sim.s.seed)^int(v.target.hash())^(int(v.clan)*73856093)^id
 			row.look=sim.Portrait.generated(random,int(v.clan)+2)
+			by_id[id]=row
+		sim.visit_layout_cache.by_id=by_id
 	return sim.visit_layout_cache
 
 static func resident(sim,id: int) -> Dictionary:
 	if not arrived(sim):return {}
-	for row in layout(sim).residents:
-		if int(row.person[0])==id:return row
-	return {}
+	return layout(sim).by_id.get(id,{})
 
 # Bounded street movement derived from the calendar; no extra AI agents or saved paths.
 # Residents stay on the same road, including at the edges of the settlement.
@@ -117,11 +120,16 @@ static func position(sim,row: Dictionary) -> Vector2:
 	return Vector2(clampf(anchor.x+sin(street_phase(sim,row))*1.15,2.5,61.5),anchor.y)
 
 static func nearest(sim,range_value: float=4.0) -> int:
-	if not arrived(sim):return 0
-	var p=sim.player();var best=0;var distance=range_value
+	if not arrived(sim) or range_value<=0.0:return 0
+	var p=sim.player()
+	var origin=Vector2(p.x,p.y)
+	var best=0
+	var distance_squared=range_value*range_value
 	for row in layout(sim).residents:
-		var d=Vector2(p.x,p.y).distance_to(position(sim,row))
-		if d<distance:distance=d;best=int(row.person[0])
+		var d=origin.distance_squared_to(position(sim,row))
+		if d<distance_squared:
+			distance_squared=d
+			best=int(row.person[0])
 	return best
 
 static func conversation_error(sim,id: int) -> String:
