@@ -1995,6 +1995,27 @@ func _foreign_identity_header(content: VBoxContainer,row: Dictionary,profile: Di
 	_paragraph(identity,"%d años · %s" % [int(profile.age),profile.clan],15,TEXT)
 	_paragraph(identity,"%s · %s" % [profile.role,profile.trait],14,MUTED)
 
+func _foreign_economy():
+	if not Districts.Visit.arrived(sim):return
+	var clan=Districts.Visit.host(sim)
+	var target=str(Districts.Visit.state(sim).target)
+	var day=int(sim.s.planet.last_day)+1
+	var forecast=Planet.production_forecast(clan,Planet.food_season(day,float(Planet.country(target).lat)))
+	var content=_dialog("Economía del clan",520)
+	_paragraph(content,str(clan.name),22,GOLD,true)
+	_paragraph(content,"Población: %d" % int(clan.population),15,TEXT)
+	_section(content,"Previsión del próximo día")
+	_paragraph(content,"Alimentos producidos: %.1f" % forecast.gross_food,16,TEXT)
+	_paragraph(content,"Consumo de alimentos: %.1f" % forecast.consumption,16,TEXT)
+	_paragraph(content,"Balance de alimentos: %.1f" % forecast.food_delta,16,GOLD if forecast.food_delta<0 else TEXT)
+	_paragraph(content,"Madera producida: %.1f" % forecast.gross_wood,16,TEXT)
+	_section(content,"Reservas previstas")
+	_paragraph(content,"Alimentos: %.0f · Madera: %.0f" % [forecast.food_after,forecast.wood_after],16,TEXT)
+	if forecast.shortage:_paragraph(content,"El clan prioriza la comida por escasez.",14,GOLD)
+	if forecast.at_war:_paragraph(content,"La guerra reduce la producción.",14,GOLD)
+	_paragraph(content,"Estimación antes de comercio, tributos, gastos de guerra y cambios de población.",13,MUTED)
+	_button(content,"Volver",_modal_back,true)
+
 func _foreign_resident(id: int):
 	var row=Districts.Visit.resident(sim,id)
 	if row.is_empty():return
@@ -2018,6 +2039,7 @@ func _foreign_resident(id: int):
 		_paragraph(content,"No hay parentescos registrados.",14,MUTED)
 	var talk_error=Districts.Visit.conversation_error(sim,id)
 	if talk_error.is_empty():_button(content,"Conversar",func():_foreign_chat(id),true)
+	_button(content,"Economía del clan",_foreign_economy)
 	var error=Districts.Visit.interaction_error(sim,id)
 	if not error.is_empty():
 		_paragraph(content,error,15,GOLD);_button(content,"Seguir caminando",_close_dialog);return

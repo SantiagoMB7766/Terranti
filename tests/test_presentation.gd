@@ -125,6 +125,13 @@ func run():
 			var face=app.modal.find_child("ForeignPortrait",true,false) if is_instance_valid(app.modal) else null
 			check(face is TextureRect and face.texture!=null,"Foreign resident card has a cached portrait")
 			await capture("foreign_resident_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			var before_economy=visit.host(app.sim).duplicate(true)
+			app._foreign_economy();await settle();app.Language.refresh(app)
+			check(("Next day forecast" if locale=="en" else "Previsión del próximo día") in texts(app.modal),"Foreign economic forecast is accessible and translated")
+			check(visit.host(app.sim)==before_economy,"Opening the forecast does not change stocks or census")
+			await capture("foreign_economy_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			app._modal_back();await settle()
+			check(is_instance_valid(app.modal) and app.modal.find_child("ForeignPortrait",true,false)!=null,"Economic forecast returns to resident card")
 			app._foreign_chat(id);await settle();app.Language.refresh(app)
 			face=app.modal.find_child("ForeignPortrait",true,false) if is_instance_valid(app.modal) else null
 			check(face is TextureRect and face.texture!=null,"Foreign dialogue has the same resident identity header")

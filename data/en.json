@@ -1060,5 +1060,15 @@
 	"Modelo preparado. Espera %.1f s · Motor %.1f s · Carga %.1f s · Contexto %.1f s · %.1f tokens/s": "Model ready. Wait %.1f s · Engine %.1f s · Load %.1f s · Context %.1f s · %.1f tokens/s",
 	"Progenitor que ya no reside aquí: %s": "Recorded parent no longer living here: %s",
 	"%d años · %s": "Age %d · %s",
-	"Cerrar conversación": "Close conversation"
+	"Cerrar conversación": "Close conversation",
+	"Economía del clan": "Clan economy",
+	"Previsión del próximo día": "Next day forecast",
+	"Alimentos producidos: %.1f": "Food produced: %.1f",
+	"Consumo de alimentos: %.1f": "Food consumed: %.1f",
+	"Balance de alimentos: %.1f": "Food balance: %.1f",
+	"Madera producida: %.1f": "Wood produced: %.1f",
+	"Reservas previstas": "Projected stores",
+	"El clan prioriza la comida por escasez.": "The clan prioritizes food due to scarcity.",
+	"La guerra reduce la producción.": "War reduces production.",
+	"Estimación antes de comercio, tributos, gastos de guerra y cambios de población.": "Estimate before trade, tribute, war costs and population changes."
 }
