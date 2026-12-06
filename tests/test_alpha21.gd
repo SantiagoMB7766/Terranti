@@ -38,6 +38,12 @@ func run():
 	var first=Planet.route(sim,"PRT");var key=sim.planet_network_key
 	check(not first.is_empty() and not key.is_empty(),"Route cache initialized")
 	check(Planet.route(sim,"PRT")==first and sim.planet_network_key==key,"Identical route queries reuse the same network key")
+	check(sim.planet_network_cache.routes.has("PRT"),"Computed route is memoized")
+	var altered=Planet.route(sim,"PRT");altered.path.clear();altered.km=0
+	check(Planet.route(sim,"PRT")==first,"External mutation cannot corrupt the route cache")
+	check(Planet.route(sim,"DEU").is_empty() and sim.planet_network_cache.routes.has("DEU"),"Unreachable destinations are memoized")
+	var saved=sim.s.duplicate(true);Planet.frontier(sim)
+	check(saved==sim.s and sim.planet_network_cache.routes.size()<=Planet.countries().size(),"Frontier cache is bounded and not serialized")
 	sim.s.planet.regions.FRA.known=true
 	check(Planet.route(sim,"DEU").get("path",[])==["ESP","FRA","DEU"] and sim.planet_network_key!=key,"Discovery invalidates the cached network")
 	key=sim.planet_network_key;sim.s.era=1;Planet.route(sim,"PRT")

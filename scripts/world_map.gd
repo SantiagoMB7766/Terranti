@@ -32,7 +32,9 @@ func map_rect() -> Rect2:
 	return Rect2((size-extent)*0.5+pan,extent)
 
 func geo_to_screen(lon: float, lat: float) -> Vector2:
-	var r=map_rect()
+	return _project(lon,lat,map_rect())
+
+static func _project(lon: float,lat: float,r: Rect2) -> Vector2:
 	return r.position+Vector2((lon+180)/360.0,(90-lat)/180.0)*r.size
 
 func set_location(lon: float, lat: float):
@@ -125,6 +127,8 @@ func _zoom_at(value: float, position: Vector2):
 	queue_redraw()
 
 func _draw_regions():
+	var bounds=map_rect()
+	var half_width=bounds.size.x/2
 	for c in Planet.countries():
 		var region=planet_sim.s.planet.regions[c.id]
 		var known=bool(region.known)
@@ -134,14 +138,14 @@ func _draw_regions():
 			var polygon=PackedVector2Array()
 			var crosses=false
 			for point in ring:
-				var p=geo_to_screen(point[0],point[1])
-				if not polygon.is_empty() and absf(p.x-polygon[-1].x)>map_rect().size.x/2:crosses=true
+				var p=_project(point[0],point[1],bounds)
+				if not polygon.is_empty() and absf(p.x-polygon[-1].x)>half_width:crosses=true
 				polygon.append(p)
 			if crosses or polygon.size()<3:continue
 			draw_colored_polygon(polygon,color)
 			draw_polyline(polygon,Color("9d9b7a") if known else Color("233a3e"),1.0)
 		if known:
-			var p=geo_to_screen(c.lon,c.lat)
+			var p=_project(c.lon,c.lat,bounds)
 			for i in range(region.clans.size()):
 				var clan=region.clans[i];draw_circle(p+Vector2((i-1)*5,-3 if i==1 else 1),2,Color("e6c581") if clan.owner=="player" else Color("d1d5b5"))
-		if c.id==active_country or (known and zoom>2):draw_string(get_theme_default_font(),geo_to_screen(c.lon,c.lat)+Vector2(5,-12),c.name,HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("f2e4bf"))
+		if c.id==active_country or (known and zoom>2):draw_string(get_theme_default_font(),_project(c.lon,c.lat,bounds)+Vector2(5,-12),c.name,HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("f2e4bf"))
