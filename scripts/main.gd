@@ -1960,8 +1960,20 @@ func _foreign_resident(id: int):
 	if talk_error.is_empty():_button(content,"Conversar",func():_foreign_chat(id),true)
 	var error=Districts.Visit.interaction_error(sim,id)
 	if not error.is_empty():_paragraph(content,error,15,GOLD);return
-	_button(content,"Cambiar 3 alimentos por 3 maderas",func():_notify(Districts.Visit.trade(sim,id,"wood"));_close_dialog(),true)
-	_button(content,"Cambiar 3 maderas por 3 alimentos",func():_notify(Districts.Visit.trade(sim,id,"food"));_close_dialog())
+	_paragraph(content,"Trueque · los precios dependen de las reservas del clan.",14,MUTED)
+	for buy in ["wood","food"]:
+		var resource=str(buy)
+		var quote=Districts.Visit.barter_quote(sim,id,resource)
+		if not quote.has("cost"):
+			_paragraph(content,quote.error,14,MUTED)
+			continue
+		var cost=int(quote.cost)
+		var label="Cambiar %d alimentos por 3 maderas" if resource=="wood" else "Cambiar %d maderas por 3 alimentos"
+		var offer=_button(content,label % cost,func():_notify(Districts.Visit.trade(sim,id,resource,cost));_close_dialog(),resource=="wood")
+		offer.disabled=not quote.error.is_empty()
+		if offer.disabled:
+			offer.tooltip_text=Language.text(quote.error)
+			_paragraph(content,quote.error,13,MUTED)
 	_button(content,"Seguir caminando",_close_dialog)
 
 func _foreign_chat(id: int):

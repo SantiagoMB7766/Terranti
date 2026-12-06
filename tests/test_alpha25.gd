@@ -54,8 +54,26 @@ func run():
 	check(bag==before_bag and host==before_host,"Unknown resident cannot trade")
 	p.x=resident.cell.x+0.5;p.y=resident.cell.y+0.5
 	check(Visit.interaction_error(sim,identity).is_empty(),"A nearby adult permits barter")
-	check(Visit.trade(sim,identity,"wood").begins_with("Intercambio"),"Local barter exchanges food for wood")
-	check(bag.food==before_bag.food-3 and bag.wood==before_bag.wood+3 and host.food==before_host.food+3 and host.wood==before_host.wood-3,"Barter conserves both inventories")
+	var quote=Visit.barter_quote(sim,identity,"wood")
+	var cost=int(quote.cost)
+	check(quote.error.is_empty() and cost>=3 and cost<=6,"Available quote reflects relative reserves")
+	check(bag==before_bag and host==before_host,"Inspecting a quote is read-only")
+	check(not Visit.trade(sim,identity,"wood",cost+1).begins_with("Intercambio") and bag==before_bag and host==before_host,"Changed quote cannot silently charge a new price")
+	check(Visit.trade(sim,identity,"wood",cost).begins_with("Intercambio"),"Local barter exchanges food for wood")
+	check(bag.food==before_bag.food-cost and bag.wood==before_bag.wood+3 and host.food==before_host.food+cost and host.wood==before_host.wood-3,"Barter conserves both inventories")
+	check(Visit.barter_price(30,60,60)==3 and Visit.barter_price(30,10,90)==6 and Visit.barter_price(30,90,10)==2,"Balanced, scarce and plentiful stock have different prices")
+	var actual_bag=bag.duplicate(true);var actual_food=host.food;var actual_wood=host.wood
+	host.food=10.0;host.wood=90.0
+	for key in bag:bag[key]=0.0
+	bag.food=sim.Caravan.capacity(sim.s.districts)
+	var full_bag=bag.duplicate(true);var full_host=host.duplicate(true)
+	check(not Visit.barter_quote(sim,identity,"wood").error.is_empty(),"A cheap purchase cannot overflow a full backpack")
+	Visit.trade(sim,identity,"wood",2)
+	check(bag==full_bag and host==full_host,"Rejected capacity check transfers nothing")
+	host.food=1000.0;host.wood=90.0
+	check(not Visit.barter_quote(sim,identity,"wood").error.is_empty(),"A clan cannot receive stock above its limit")
+	for key in bag:bag[key]=actual_bag[key]
+	host.food=actual_food;host.wood=actual_wood
 	host.status="war";before_bag=bag.duplicate(true);before_host=host.duplicate(true);Visit.trade(sim,identity,"food")
 	check(bag==before_bag and host==before_host,"War blocks barter even after arrival")
 	host.status="peace";p.x=26.5;p.y=40.5;p.energy=20
