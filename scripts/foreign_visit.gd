@@ -151,10 +151,11 @@ static func interaction_error(sim,id: int) -> String:
 const BARTER_LOT=3
 
 # Scarce goods cost more; a population-sized buffer prevents extreme prices
-# in small or nearly depleted settlements. A quote never changes either stock.
+# in small or nearly depleted settlements. Price the lot against the remaining
+# supply, rounding in the seller's favour to prevent profitable reversal loops.
 static func barter_price(population: float,available: float,received: float) -> int:
 	var buffer=maxf(1.0,population)
-	return clampi(ceili(float(BARTER_LOT)*(received+buffer)/(available+buffer)),2,6)
+	return clampi(ceili(float(BARTER_LOT)*(received+buffer)/maxf(1.0,available+buffer-BARTER_LOT)),2,6)
 
 static func barter_quote(sim,id: int,buy: String) -> Dictionary:
 	var error=interaction_error(sim,id)

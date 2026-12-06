@@ -61,7 +61,16 @@ func run():
 	check(not Visit.trade(sim,identity,"wood",cost+1).begins_with("Intercambio") and bag==before_bag and host==before_host,"Changed quote cannot silently charge a new price")
 	check(Visit.trade(sim,identity,"wood",cost).begins_with("Intercambio"),"Local barter exchanges food for wood")
 	check(bag.food==before_bag.food-cost and bag.wood==before_bag.wood+3 and host.food==before_host.food+cost and host.wood==before_host.wood-3,"Barter conserves both inventories")
-	check(Visit.barter_price(30,60,60)==3 and Visit.barter_price(30,10,90)==6 and Visit.barter_price(30,90,10)==2,"Balanced, scarce and plentiful stock have different prices")
+	check(Visit.barter_price(30,60,60)==4 and Visit.barter_price(30,10,90)==6 and Visit.barter_price(30,90,10)==2,"Balanced, scarce and plentiful stock have different prices")
+	var profitable_reversal=false
+	for population in [1,2,5,30,250]:
+		for available in range(3,41):
+			for received in range(41):
+				var first=Visit.barter_price(population,available,received)
+				if received+first<3:continue
+				var reverse=Visit.barter_price(population,received+first,available-3)
+				if first<=3 and reverse<=3 and (first<3 or reverse<3):profitable_reversal=true
+	check(not profitable_reversal,"Immediate reverse trades cannot grant free materials")
 	var actual_bag=bag.duplicate(true);var actual_food=host.food;var actual_wood=host.wood
 	host.food=10.0;host.wood=90.0
 	for key in bag:bag[key]=0.0
