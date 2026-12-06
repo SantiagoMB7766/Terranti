@@ -11,7 +11,7 @@ func load_settings():
 		if typeof(value)==typeof(values[key]):values[key]=value
 
 func set_value(key: String, value):
-	if not values.has(key):return
+	if not values.has(key) or typeof(value)!=typeof(values[key]) or values[key]==value:return
 	values[key]=value
 	var config=ConfigFile.new()
 	for item in values:config.set_value("player",item,values[item])

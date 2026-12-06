@@ -1232,6 +1232,7 @@ func _dialog(title: String, width: int = 540) -> VBoxContainer:
 		if modal_history.size()>8:modal_history.pop_front().queue_free()
 	else:pending_modal_pause=paused
 	paused=true
+	if mode=="play" and is_instance_valid(world):world.set_background_idle(true)
 	modal=Window.new();modal.title=title
 	var available=Vector2i(get_viewport_rect().size)-Vector2i(24,24)
 	modal.size=Vector2i(mini(width,available.x),mini(560,available.y));modal.min_size=Vector2i(mini(380,available.x),mini(260,available.y));modal.transient=true;modal.exclusive=true
@@ -1254,6 +1255,7 @@ func _close_dialog():
 	modal_history.clear()
 	if is_instance_valid(modal):modal.hide();modal.queue_free();modal=null
 	paused=pending_modal_pause
+	if mode=="play" and is_instance_valid(world):world.set_background_idle(false)
 	_refresh_hud();_refresh_side()
 
 func _council():
@@ -1521,8 +1523,13 @@ func _settings():
 	var detect=func():
 		if is_instance_valid(model_test.request):return
 		var window=modal;var request=Narrator.new();add_child(request);model_test.request=request;model_status.text="Buscando modelos en este equipo…"
-		var names=await request.models();model_test.request=null;request.queue_free()
-		if not is_instance_valid(window) or window!=modal:return
+		var on_hide=func():
+			if not window.visible and is_instance_valid(request):request.abort()
+		window.visibility_changed.connect(on_hide)
+		var names=await request.models()
+		if is_instance_valid(window):window.visibility_changed.disconnect(on_hide)
+		model_test.request=null;request.queue_free()
+		if not is_instance_valid(window) or window!=modal or not window.visible:return
 		choose.clear()
 		if names.is_empty():model_status.text="No hay modelos locales disponibles. Instala y ejecuta Ollama con un modelo de lenguaje para activar esta opción.";choose.hide();return
 		for name_value in names:choose.add_item(name_value)

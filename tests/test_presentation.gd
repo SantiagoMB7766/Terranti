@@ -39,6 +39,10 @@ func run():
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--visual-output="):output=arg.trim_prefix("--visual-output=")
 	if not output.is_empty():DirAccess.make_dir_recursive_absolute(output)
+	var painter=preload("res://scripts/world_view.gd")
+	var layers=[{"kind":"agent","y":20.0},{"kind":"animal","y":18.0},{"kind":"building","y":19.0}]
+	layers.sort_custom(painter.depth_before)
+	check(layers[0].kind=="animal" and layers[1].kind=="building" and layers[2].kind=="agent","Mixed world entities use the same depth order")
 	app=load("res://main.tscn").instantiate();root.add_child(app);app.smoke_mode=true;app.preferences.values.auto_pause=false;app.preferences.values.advanced=false;app.preferences.values.local_model=""
 	for dimensions in [Vector2i(1360,850),Vector2i(720,1280),Vector2i(1280,720)]:
 		root.size=dimensions;await settle()
@@ -97,9 +101,14 @@ func run():
 			app.sim.player().x=30.5;app.sim.player().y=18.5;app.sim.player().work_period=-1;app.sim.Manual.start(app.sim,"fish");app.world.camera=Vector2(30,19);app.world.follow=false;await settle()
 			await capture("fishing_%s_%dx%d" % [locale,dimensions.x,dimensions.y]);app.sim.Manual.tick(app.sim,6)
 			app._settings();await settle();app.Language.refresh(app)
+			check(app.world.background_idle and app.paused,"Modal pauses and throttles the background world "+locale+str(dimensions))
+			var background_clock=app.world.clock
+			app.world._process(0.25)
+			check(app.world.clock==background_clock,"Background world animation work stops while modal is open")
 			check(app.modal.size.x<=dimensions.x and app.modal.size.y<=dimensions.y,"Language and local-model settings fit "+locale+str(dimensions))
 			if locale=="en":collect(app)
 			await capture("simple_settings_%s_%dx%d" % [locale,dimensions.x,dimensions.y]);app._close_dialog()
+			check(not app.world.background_idle,"Closing the modal resumes normal world rendering "+locale+str(dimensions))
 	var file=FileAccess.open("user://tests/english_ui_review.json",FileAccess.WRITE);file.store_string(JSON.stringify(untranslated.keys()));file.close()
 	app.Language.use("es")
 	print("TERRANTI_PRESENTATION_DONE checks=%d failures=%d" % [checks,failures]);quit(1 if failures else 0)

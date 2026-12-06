@@ -13,6 +13,7 @@ const Portrait = preload("res://scripts/portrait.gd")
 const Sim = preload("res://scripts/simulation.gd")
 const Fauna=preload("res://scripts/fauna.gd")
 const Language=preload("res://scripts/language.gd")
+const IDLE_MOTION={"moving":false,"facing":"down","distance":0.0}
 signal animal_selected(id: int)
 signal border_reached(direction: Vector2i)
 
@@ -44,6 +45,10 @@ var camera_origin=Vector2.ZERO
 var show_names=true
 var clock=0.0
 var dirty_timer=0.0
+# A paused world behind a modal only needs occasional refreshes; dialog
+# controls keep their normal frame rate and the camera resumes on close.
+var background_idle=false
+const BACKGROUND_REDRAW_INTERVAL=0.2
 
 func _ready():
 	clip_contents=true
@@ -142,8 +147,20 @@ func _clamp_camera():
 		if before[axis]+after[axis]>=world_size[axis]:camera[axis]=world_size[axis]*0.5+(before[axis]-after[axis])*0.5
 		else:camera[axis]=clampf(camera[axis],before[axis],world_size[axis]-after[axis])
 
+func set_background_idle(enabled: bool):
+	if background_idle==enabled:return
+	background_idle=enabled
+	dirty_timer=0.0
+	queue_redraw()
+
 func _process(dt):
 	if simulation==null:return
+	if background_idle:
+		dirty_timer+=dt
+		if dirty_timer>=BACKGROUND_REDRAW_INTERVAL:
+			dirty_timer=0.0
+			queue_redraw()
+		return
 	if motion.size()>180:
 		for id in motion.keys():
 			if simulation.person(int(id)).is_empty():motion.erase(id)
@@ -170,16 +187,16 @@ func _process(dt):
 func _minimap_rect() -> Rect2:
 	return Rect2(18,minimap_top,194,133)
 
-func _draw_minimap():
+func _draw_minimap(buildings: Array,agents: Array):
 	var rect=_minimap_rect()
 	var dimensions=Vector2(Sim.W,Sim.H)
 	draw_rect(rect.grow(4),Color("192b26"))
 	draw_texture_rect(ground,rect,false,Color(0.8,0.8,0.8))
-	for b in simulation.visible_buildings():
+	for b in buildings:
 		if b.kind in ["hearth","camp"]:
 			var point=rect.position+Vector2(b.x,b.y)/dimensions*rect.size
 			draw_circle(point,3.5,Color("efd391") if b.house==simulation.s.house else Color("bd9190"))
-	for a in simulation.visible_agents():
+	for a in agents:
 		if a.role=="Guardián" and int(a.raid)>0:
 			draw_circle(rect.position+Vector2(a.x,a.y)/dimensions*rect.size,1.5,Color("ede3c7"))
 	var p=simulation.player()
@@ -204,12 +221,19 @@ func _draw():
 	if not visit.active(simulation):
 		if zoom<maxf(size.x/(Sim.W*Sim.TILE),size.y/(Sim.H*Sim.TILE)):_draw_overview()
 		if zoom<0.6:return
-	var offset=_focus_point()-camera*Sim.TILE*zoom
+	# All passes share the same view bounds and world lists for this draw.
+	var tile_scale=Sim.TILE*zoom
+	var focus=_focus_point()
+	var offset=focus-camera*tile_scale
+	var bounds=Rect2(camera-focus/tile_scale,size/tile_scale)
+	var ground_bounds=bounds.grow(2.0)
+	var visible_world=bounds.grow(6.0)
+	var buildings=simulation.visible_buildings()
+	var agents=simulation.visible_agents()
 	draw_set_transform(offset,0,Vector2.ONE*zoom)
 	draw_texture_rect(ground,Rect2(0,0,Sim.W*Sim.TILE,Sim.H*Sim.TILE),false)
-	for b in simulation.visible_buildings():
-		if b.kind in ["road","farm"] and Rect2(camera-_focus_point()/(Sim.TILE*zoom),size/(Sim.TILE*zoom)).grow(2.0).has_point(Vector2(b.x,b.y)):_building(b)
-	var visible_world=Rect2(camera-_focus_point()/(Sim.TILE*zoom),size/(Sim.TILE*zoom)).grow(6.0)
+	for b in buildings:
+		if b.kind in ["road","farm"] and ground_bounds.has_point(Vector2(b.x,b.y)):_building(b)
 	# Gentle animated river glints, only on visible water cells.
 	var terrain_tiles=simulation.visible_terrain()
 	for y in range(maxi(0,int(visible_world.position.y)),mini(Sim.H,ceili(visible_world.end.y))):
@@ -227,20 +251,28 @@ func _draw():
 			var point=visit.position(simulation,row)
 			if visible_world.has_point(point):drawn.append({"y":point.y,"kind":"foreign_resident","data":row,"era":layout.era,"point":point})
 	var cleared_cells={}
-	for field in simulation.visible_buildings():
+	for field in buildings:
 		if field.kind!="farm":continue
 		var area=simulation.Land.footprint(Vector2(field.x,field.y))
 		for y in range(area.position.y,area.end.y):
 			for x in range(area.position.x,area.end.x):cleared_cells[Vector2i(x,y)]=true
 	for tree in scenery:
 		if visible_world.has_point(tree.pos/Sim.TILE) and not cleared_cells.has(Vector2i((tree.pos/Sim.TILE).round())):drawn.append(tree)
-	for b in simulation.visible_buildings():
+	for b in buildings:
 		if b.kind not in ["road","farm"] and visible_world.has_point(Vector2(b.x,b.y)):drawn.append({"y":float(b.y)+1.5,"kind":"building","data":b})
-	for a in simulation.visible_agents():
+	for a in agents:
 		if a.health>0 and not (a.id!=simulation.s.player and not simulation.Caravan.away(simulation,int(a.id)) and simulation.Planet.away(simulation,int(a.id))) and visible_world.has_point(Vector2(a.x,a.y)):drawn.append({"y":float(a.y),"kind":"agent","data":a})
-	drawn.sort_custom(func(a,b):return a.y<b.y)
+	# Animals share the same painter's order as residents and structures.
+	for animal in simulation.visible_fauna().animals:
+		var point=Vector2(animal.x,animal.y)
+		if visible_world.has_point(point):drawn.append({"y":point.y,"kind":"animal","data":animal,"point":point})
+	drawn.sort_custom(depth_before)
 	for entry in drawn:
 		if entry.kind=="tree":draw_texture(entry.texture,entry.pos);continue
+		if entry.kind=="animal":
+			var foot=Vector2(entry.point)*Sim.TILE
+			draw_texture_rect(Fauna.texture(entry.data.species),Rect2(foot-Vector2(16,21),Vector2(32,24)),false)
+			continue
 		if entry.kind=="building":
 			_building(entry.data)
 			continue
@@ -258,7 +290,7 @@ func _draw():
 			continue
 		var a=entry.data
 		var pos=Vector2(a.x,a.y)*Sim.TILE
-		var move=motion.get(int(a.id),{"moving":false,"facing":"down","distance":0.0})
+		var move=motion.get(int(a.id),IDLE_MOTION)
 		var pose=1+int(float(move.distance)*3)%4 if move.moving and not reduced_motion else 0
 		var texture=Portrait.texture(a.look,a.id==simulation.s.ruler,a.age<16,pose,Civ.era_for(simulation,int(a.house)),str(a.role),move.facing)
 		var scale=0.88 if a.age<12 else 1.12
@@ -266,7 +298,6 @@ func _draw():
 		draw_texture_rect(texture,rect,false)
 		if a.id==selected or a.id==simulation.s.player:
 			draw_arc(pos+Vector2(0,2),14 if a.id==selected else 10,0,TAU,24,Color("f5d78b"),1.2)
-			if a.id==selected:pass
 		if a.health<90:
 			draw_rect(Rect2(pos+Vector2(-12,-49),Vector2(24,3)),Color("22372e"))
 			draw_rect(Rect2(pos+Vector2(-12,-49),Vector2(24*a.health/100.0,3)),Color("d9a281"))
@@ -309,10 +340,6 @@ func _draw():
 		var marker=move_marker*Sim.TILE
 		draw_arc(marker,9+sin(clock*5)*2,0,TAU,24,Color("f4dfa2"),2)
 		draw_circle(marker,2.5,Color("f4dfa2"))
-	for animal in simulation.visible_fauna().animals:
-		var pos=Vector2(animal.x,animal.y)*Sim.TILE
-		if not visible_world.has_point(pos/Sim.TILE):continue
-		draw_texture_rect(Fauna.texture(animal.species),Rect2(pos-Vector2(16,21),Vector2(32,24)),false)
 	var placement_reason=""
 	if not placing.is_empty():
 		var cell=world_position(get_local_mouse_position()).floor()
@@ -328,15 +355,20 @@ func _draw():
 			draw_texture_rect(ghost,Art.world_rect(placing,int(simulation.s.era),cell),false,Color(tint.r,tint.g,tint.b,0.65))
 	draw_set_transform(Vector2.ZERO)
 	if show_names:
-		for a in simulation.visible_agents():
-			if a.id==selected:
-				var anchor=offset+Vector2(a.x,a.y)*Sim.TILE*zoom
-				draw_string(get_theme_default_font(),anchor+Vector2(-22,-40*zoom),a.name,HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("fff1cb"))
+		for a in agents:
+			if a.id==selected and a.health>0 and visible_world.has_point(Vector2(a.x,a.y)):
+				var anchor=offset+Vector2(a.x,a.y)*tile_scale
+				var font=get_theme_default_font()
+				var width=font.get_string_size(a.name,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x
+				var baseline=anchor+Vector2(-width*0.5,-40*zoom)
+				draw_rect(Rect2(baseline-Vector2(5,15),Vector2(width+10,20)),Color(0.08,0.13,0.11,0.86))
+				draw_string(font,baseline,a.name,HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("fff1cb"))
+				break
 	# Subtle season tint keeps the same terrain readable on older graphics hardware.
 	var season=int(posmod(int(simulation.s.month),12)/3)
 	if season==2:draw_rect(Rect2(Vector2.ZERO,size),Color(0.72,0.48,0.20,0.055))
 	if season==3:draw_rect(Rect2(Vector2.ZERO,size),Color(0.65,0.77,0.89,0.07))
-	if minimap_visible:_draw_minimap()
+	if minimap_visible:_draw_minimap(buildings,agents)
 	
 	if not placing.is_empty():
 		draw_rect(Rect2(size.x*0.5-180,94,360,36),Color(0.08,0.13,0.11,0.95))
@@ -345,6 +377,9 @@ func _draw():
 		if not reason.is_empty():
 			draw_rect(Rect2(size.x*0.5-245,136,490,35),Color(0.17,0.10,0.08,0.94))
 			draw_string(get_theme_default_font(),Vector2(size.x*0.5-235,158),reason,HORIZONTAL_ALIGNMENT_LEFT,470,12,Color("f0b7a7"))
+
+static func depth_before(a: Dictionary,b: Dictionary) -> bool:
+	return float(a.y)<float(b.y)
 
 func _building(b: Dictionary):
 	var p=Vector2(b.x,b.y)*Sim.TILE
