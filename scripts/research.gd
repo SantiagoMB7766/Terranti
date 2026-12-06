@@ -15,8 +15,8 @@ static func valid(v,families: int) -> bool:
 	if not v is Dictionary or not v.get("jobs") is Dictionary or v.jobs.size()>30:return false
 	for house in v.jobs:
 		var job=v.jobs[house]
-		if not house is String or not house.is_valid_int() or int(house)<1 or int(house)>families:return false
-		if not job is Dictionary or not Catalog.TECHS.has(str(job.get("key",""))):return false
+		if not Checks.id_key(house) or int(house)>families:return false
+		if not job is Dictionary or not job.get("key") is String or not Catalog.TECHS.has(job.key):return false
 		if not Checks.number(job.get("progress")) or job.progress<0 or job.progress>=duration(job.key):return false
 	return true
 
@@ -50,15 +50,31 @@ static func cancel(sim) -> String:
 	sim.s.research.jobs.erase(id)
 	return "Investigación cancelada. Se recuperan los recursos todavía no utilizados."
 
+# Each eligible researcher belongs to exactly one house. Calculate the maximum
+# contribution once per active house, with no persistent or stale cache.
+static func active_rates(sim) -> Dictionary:
+	var rates={}
+	for id in sim.s.research.jobs:rates[int(id)]=0.0
+	if rates.is_empty():return rates
+	for a in sim.s.agents:
+		var house=int(a.house)
+		if not rates.has(house) or a.health<=0 or a.age<16 or a.energy<15 or a.hunger>=80:continue
+		var rate=0.0
+		if a.role in ["Sabio","Maestro","Investigador"]:rate=1.0+minf(0.5,float(a.skills[3])*0.025)
+		elif a.role in ["Gobernante","Consejero"]:rate=0.4
+		if rate<=float(rates[house]):continue
+		if not sim.Society.detained(sim,int(a.id)).is_empty() or sim.Planet.away(sim,int(a.id)):continue
+		rates[house]=rate
+	return rates
+
 static func tick(sim,dt: float):
+	if not is_finite(dt) or dt<=0.0:return
 	ensure(sim)
+	if sim.s.research.jobs.is_empty():return
+	var rates=active_rates(sim)
 	for id in sim.s.research.jobs.keys():
-		var house=int(id);var job=sim.s.research.jobs[id];var rate=0.0
-		for a in sim.s.agents:
-			if a.house!=house or a.health<=0 or a.age<16 or a.energy<15 or a.hunger>=80 or not sim.Society.detained(sim,int(a.id)).is_empty() or sim.Planet.away(sim,int(a.id)):continue
-			if a.role in ["Sabio","Maestro","Investigador"]:rate=maxf(rate,1.0+minf(0.5,float(a.skills[3])*0.025))
-			elif a.role in ["Gobernante","Consejero"]:rate=maxf(rate,0.4)
-		job.progress+=maxf(0,dt)*rate
+		var house=int(id);var job=sim.s.research.jobs[id]
+		job.progress+=dt*float(rates[house])
 		if job.progress>=duration(job.key):
 			Civ.complete_research(sim,job.key,house);sim.s.research.jobs.erase(id)
 

@@ -26,21 +26,21 @@ static func valid(value,families: int) -> bool:
 	if value.has("schema") and value.schema!=1:return false
 	var materials=Catalog.MATERIALS.keys() if value.has("schema") else Catalog.LEGACY_MATERIALS
 	for key in value.stocks:
-		if not key is String or not key.is_valid_int() or int(key)<1 or int(key)>families:return false
+		if not Checks.id_key(key) or int(key)>families:return false
 		var stock=value.stocks[key]
 		if not stock is Dictionary or stock.size()!=materials.size():return false
 		for resource in materials:
 			if not stock.has(resource) or not Checks.number(stock[resource]) or stock[resource]<0 or stock[resource]>1000000000:return false
 	for key in value.jobs:
 		var job=value.jobs[key]
-		if not key is String or not key.is_valid_int() or int(key)<1 or not job is Dictionary:return false
+		if not Checks.id_key(key) or not job is Dictionary:return false
 		if not job.has_all(["recipe","progress","house"]) or not Catalog.RECIPES.has(job.recipe):return false
 		if not Checks.integer(job.house) or job.house<1 or job.house>families:return false
 		if not Checks.number(job.progress) or job.progress<0 or job.progress>=float(Catalog.RECIPES[job.recipe].seconds):return false
 	for key in value.priority:
-		if not key is String or not key.is_valid_int() or int(key)<1 or int(key)>families or not Catalog.RECIPES.has(value.priority[key]):return false
+		if not Checks.id_key(key) or int(key)>families or not Catalog.RECIPES.has(value.priority[key]):return false
 	for key in value.fish:
-		if not key is String or not key.is_valid_int() or int(key)<1 or int(key)>families or not Checks.number(value.fish[key]) or value.fish[key]<0 or value.fish[key]>100:return false
+		if not Checks.id_key(key) or int(key)>families or not Checks.number(value.fish[key]) or value.fish[key]<0 or value.fish[key]>100:return false
 	return true
 
 static func stock(sim,house: int) -> Dictionary:
@@ -114,22 +114,24 @@ static func select_recipe(sim,a: Dictionary) -> String:
 	var key=str(int(a.id));var house=int(a.house)
 	if sim.s.crafting.jobs.has(key):return str(sim.s.crafting.jobs[key].recipe)
 	var ordered=[]
+	var population=sim._population_of(house)
+	var era=sim.era_for(house)
 	var priority=str(sim.s.crafting.priority.get(str(house),""))
 	if not priority.is_empty():ordered.append(priority)
 	if a.role=="Pastor":ordered.append("tend_herd")
 	else:
-		if sim.stock_for(house).food<sim._population_of(house)*3:ordered.append("grain_rations")
-		if amount(sim,house,"tools")<maxf(3,sim._population_of(house)*0.6):ordered.append_array(["iron_tools","bronze_tools","copper_tools","refined_tools","flint_tools"])
+		if sim.stock_for(house).food<population*3:ordered.append("grain_rations")
+		if amount(sim,house,"tools")<maxf(3,population*0.6):ordered.append_array(["iron_tools","bronze_tools","copper_tools","refined_tools","flint_tools"])
 		if amount(sim,house,"weapons")<3:ordered.append_array(["iron_equipment","bronze_equipment","stone_spears"])
 		if amount(sim,house,"pottery")<4:ordered.append("pottery")
 		ordered.append_array(["weave","pigments","dye_cloth","bows","iron","bronze","copper","charcoal","grain_rations"])
 	for id in ordered:
 		var recipe=Catalog.RECIPES[id]
-		if str(recipe.get("role","Artesano"))!=a.role or sim.era_for(house)<int(recipe.era):continue
+		if str(recipe.get("role","Artesano"))!=a.role or era<int(recipe.era):continue
 		if not error(sim,house,id).is_empty():continue
 		var useful=false
 		for resource in recipe.outputs:
-			if amount(sim,house,resource)<(sim._population_of(house)*5.0 if resource=="food" else 12.0):useful=true
+			if amount(sim,house,resource)<(population*5.0 if resource=="food" else 12.0):useful=true
 		if useful:return id
 	return ""
 
