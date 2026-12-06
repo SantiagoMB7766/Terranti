@@ -304,14 +304,14 @@ func _language(code: String):
 
 func _remember_context():
 	if not is_instance_valid(context_panel):return
-	context_history.append({"tab":current_tab,"person":selected,"building":selected_building,"resource":selected_resource,"point":resource_point,"visible":context_panel.visible})
+	context_history.append({"tab":current_tab,"person":selected,"building":selected_building,"resource":selected_resource,"point":resource_point,"visible":context_panel.visible,"expanded":profile_expanded})
 	if context_history.size()>16:context_history.pop_front()
 
 func _context_back():
 	if context_history.is_empty():_hide_context();return
 	var previous=context_history.pop_back()
 	if not previous.visible:_hide_context();return
-	current_tab=previous.tab;selected=previous.person;selected_building=previous.building;selected_resource=previous.resource;resource_point=previous.point
+	current_tab=previous.tab;selected=previous.person;selected_building=previous.building;selected_resource=previous.resource;resource_point=previous.point;profile_expanded=bool(previous.get("expanded",false))
 	world.selected=selected;world.selected_building=selected_building;_show_context()
 
 func _modal_back():
@@ -580,8 +580,13 @@ func _play():
 	bottom_buttons["Construir"].tooltip_text="Construir (B)";bottom_buttons["Pueblo"].tooltip_text="Poblado (Tab)"
 	# Drawer lives outside the layout of the world and is closed initially.
 	context_panel=PanelContainer.new();shell.add_child(context_panel);_dock(context_panel,1,0,1,1,Vector4(-368,96,-12,-106))
-	var right=_vbox(context_panel,9)
-	var title_row=_hbox(right,5)
+	var drawer_style=_style(Color("24352e"),Color("958465"),12)
+	drawer_style.set_border_width_all(2)
+	drawer_style.content_margin_left=14;drawer_style.content_margin_right=14
+	drawer_style.content_margin_top=12;drawer_style.content_margin_bottom=10
+	context_panel.add_theme_stylebox_override("panel",drawer_style)
+	var right=_vbox(context_panel,10)
+	var title_row=_hbox(right,6)
 	context_title=_label(title_row,"Pueblo",22,GOLD,true);context_title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;context_title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	var back_button=_button(title_row,"←",_context_back);back_button.custom_minimum_size=Vector2(38,34)
 	var close=_button(title_row,"×",_hide_context);close.custom_minimum_size=Vector2(38,34);close.tooltip_text="Cerrar panel"
@@ -664,7 +669,7 @@ func _update_tab_styles():
 
 func _hide_context():
 	if not is_instance_valid(context_panel):return
-	context_panel.hide();_refresh_guide();selected=0;selected_building=0;selected_resource="";world.selected=0;world.selected_building=0;world.panel_open=false;_update_tab_styles()
+	context_panel.hide();_responsive_play();_refresh_guide();selected=0;selected_building=0;selected_resource="";world.selected=0;world.selected_building=0;world.panel_open=false;_update_tab_styles()
 
 func _open_tab(tab: String):
 	if not Journey.available(sim,tab,bool(preferences.values.advanced)):_notify("Primero completa los pasos de la guía. Esta opción aparecerá después.");return
@@ -678,10 +683,11 @@ func _open_tab(tab: String):
 	_show_context()
 
 func _show_context():
-	context_panel.show();_refresh_guide();world.panel_open=true;_refresh_side(false);_update_tab_styles()
+	context_panel.show();_responsive_play();_refresh_guide();world.panel_open=true;_refresh_side(false);_update_tab_styles()
 
 func _world_person(id: int):
 	_remember_context()
+	profile_expanded=false
 	selected=id;selected_building=0;selected_resource="";world.selected=id;world.selected_building=0
 	if id>0:_show_context()
 
@@ -920,7 +926,7 @@ func _refresh_side(keep_scroll: bool=true):
 	if not preferences.values.advanced and Journey.stage(sim)<4:
 		_label(side,"Tu asentamiento",23,GOLD,true)
 		_paragraph(side,"Empieza por conocer a tu gente y ayudar con la comida. Las demás tareas aparecerán poco a poco.",15,TEXT)
-		_button(side,"Conocer a los habitantes",_residents_panel,true)
+		_button(side,"Conocer a los habitantes",func():_open_tab("Habitantes"),true)
 		_button(side,"Trabajar con mi personaje",func():_open_tab("Vida"))
 		_button(side,"Construir una vivienda",func():_open_tab("Construir"))
 		return
@@ -968,11 +974,14 @@ func _refresh_side(keep_scroll: bool=true):
 func _residents_panel():
 	_label(side,"Habitantes del poblado",21,GOLD,true)
 	_button(side,"Volver al poblado",func():_open_tab("Pueblo"))
-	for role in ["Gobernante","Guardián"]+Sim.CIVIL_JOBS+["Aprendiz","Regente","Otros"]:
-		var residents=[]
-		for a in sim.s.agents:
-			if a.house!=sim.s.house or a.health<=0:continue
-			if a.role==role or (role=="Otros" and a.role not in ["Gobernante","Guardián","Aprendiz","Regente"]+Sim.CIVIL_JOBS):residents.append(a)
+	var roles=["Gobernante","Guardián"]+Sim.CIVIL_JOBS+["Aprendiz","Regente","Otros"]
+	var groups={}
+	for role in roles:groups[role]=[]
+	for a in sim.s.agents:
+		if a.house!=sim.s.house or a.health<=0:continue
+		groups[a.role if groups.has(a.role) else "Otros"].append(a)
+	for role in roles:
+		var residents=groups[role]
 		if residents.is_empty():continue
 		_symbol_row(side,role,"%s · %d" % [Civ.job_name(role,int(sim.s.era)),residents.size()],15)
 		for a in residents:
@@ -1441,8 +1450,16 @@ func _responsive_play():
 	for button in nav_grid.get_children():button.custom_minimum_size=Vector2(44,48)
 	_dock(header_panel,0,0,1,0,Vector4(10,8,-10,top_height))
 	_dock(nav_panel,0,1,1,1,Vector4(10,-dock_height,-10,-10))
-	var drawer_width=minf(356,size.x-24)
-	_dock(context_panel,1,0,1,1,Vector4(-drawer_width-10,top_height+8,-10,-dock_height-8))
+	# Portrait uses a bottom sheet; landscape retains a side drawer.
+	# Leave the top of the world visible and never cover the primary dock.
+	var portrait_layout=size.y>size.x
+	if portrait_layout:
+		var drawer_width=minf(600.0,size.x-24.0)
+		var drawer_height=minf(520.0,size.y*0.48)
+		_dock(context_panel,0.5,1,0.5,1,Vector4(-drawer_width*0.5,-dock_height-8-drawer_height,drawer_width*0.5,-dock_height-8))
+	else:
+		var drawer_width=minf(372.0,size.x-24.0)
+		_dock(context_panel,1,0,1,1,Vector4(-drawer_width-10,top_height+8,-10,-dock_height-8))
 	world.compact=compact_layout
 	world.reduced_motion=preferences.values.reduced_motion
 	world.minimap_top=top_height+16
@@ -1456,9 +1473,10 @@ func _responsive_play():
 	save_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	_dock(alert_button,0.5,0,0.5,0,Vector4(-190,top_height+10,190,top_height+56))
 	if compact_layout:_dock(alert_button,0,1,1,1,Vector4(12,-dock_height-60,-12,-dock_height-14))
-	touch_bar.visible=preferences.values.touch_controls or DisplayServer.is_touchscreen_available()
+	touch_bar.visible=(preferences.values.touch_controls or DisplayServer.is_touchscreen_available()) and not (compact_layout and context_panel.visible)
 	_dock(touch_bar,0,1,0,1,Vector4(12,-dock_height-58,260,-dock_height-10))
-	if touch_bar.visible and compact_layout:_dock(alert_button,0,0,1,0,Vector4(12,top_height+184,-12,top_height+230))
+	if compact_layout and context_panel.visible:_dock(alert_button,0,0,1,0,Vector4(12,top_height+10,-12,top_height+56))
+	elif touch_bar.visible and compact_layout:_dock(alert_button,0,0,1,0,Vector4(12,top_height+184,-12,top_height+230))
 	toast_panel.offset_top=-dock_height-90;toast_panel.offset_bottom=-dock_height-32
 
 func _toggle_fullscreen():
