@@ -1453,9 +1453,9 @@ func _responsive_play():
 	# Portrait uses a bottom sheet; landscape retains a side drawer.
 	# Leave the top of the world visible and never cover the primary dock.
 	var portrait_layout=size.y>size.x
+	var drawer_height=minf(520.0,size.y*0.48)
 	if portrait_layout:
 		var drawer_width=minf(600.0,size.x-24.0)
-		var drawer_height=minf(520.0,size.y*0.48)
 		_dock(context_panel,0.5,1,0.5,1,Vector4(-drawer_width*0.5,-dock_height-8-drawer_height,drawer_width*0.5,-dock_height-8))
 	else:
 		var drawer_width=minf(372.0,size.x-24.0)
@@ -1477,7 +1477,10 @@ func _responsive_play():
 	_dock(touch_bar,0,1,0,1,Vector4(12,-dock_height-58,260,-dock_height-10))
 	if compact_layout and context_panel.visible:_dock(alert_button,0,0,1,0,Vector4(12,top_height+10,-12,top_height+56))
 	elif touch_bar.visible and compact_layout:_dock(alert_button,0,0,1,0,Vector4(12,top_height+184,-12,top_height+230))
-	toast_panel.offset_top=-dock_height-90;toast_panel.offset_bottom=-dock_height-32
+	var toast_bottom=-dock_height-32.0
+	if portrait_layout and context_panel.visible:
+		toast_bottom=-dock_height-8-drawer_height-12
+	toast_panel.offset_top=toast_bottom-58;toast_panel.offset_bottom=toast_bottom
 
 func _toggle_fullscreen():
 	var enabled=DisplayServer.window_get_mode()!=DisplayServer.WINDOW_MODE_FULLSCREEN
@@ -1629,10 +1632,12 @@ func _refresh_alert():
 	var message=""
 	if sim.incoming_raiders()>0:alert_kind="Ejército";message="Guerreros en la frontera · ver guardia"
 	elif not sim.s.society.fires.is_empty():alert_kind="Servicios";message="Hay edificios ardiendo · organizar brigadas"
-	elif sim.settlement_report().hungry>0:alert_kind="Economía";message="Hay familias con hambre · revisar comida"
-	elif sim.s.resources.food<sim.settlement_report().residents*2:alert_kind="Economía";message="Queda poca comida · revisar producción"
-	elif not sim.s.pending.is_empty() and sim.can_govern():alert_kind="Consejo";message="El consejo te espera · tomar una decisión"
-	elif int(sim.s.month)%12==8:alert_kind="Economía";message="El invierno se acerca · revisar reservas"
+	else:
+		var report=sim.settlement_report()
+		if report.hungry>0:alert_kind="Economía";message="Hay familias con hambre · revisar comida"
+		elif sim.s.resources.food<report.residents*2:alert_kind="Economía";message="Queda poca comida · revisar producción"
+		elif not sim.s.pending.is_empty() and sim.can_govern():alert_kind="Consejo";message="El consejo te espera · tomar una decisión"
+		elif int(sim.s.month)%12==8:alert_kind="Economía";message="El invierno se acerca · revisar reservas"
 	alert_button.text=message;alert_button.visible=not message.is_empty()
 
 func _alert_jump():
