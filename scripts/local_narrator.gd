@@ -55,7 +55,12 @@ func _exchange(path: String, payload: Dictionary, seconds: float, method: HTTPCl
 static func build_payload(model: String,system: String,history: Array,format_value={},compact: bool=false) -> Dictionary:
 	var messages=[{"role":"system","content":system}]
 	var limit=COMPACT_HISTORY_LIMIT if compact else HISTORY_LIMIT
-	for row in history.slice(maxi(0,history.size()-limit)):
+	# A truncated dialogue must start with a user turn, not an orphaned
+	# assistant reply. Keep the newest user message without altering the save.
+	var start=maxi(0,history.size()-limit)
+	while start<history.size() and history[start].who=="npc":start+=1
+	for i in range(start,history.size()):
+		var row=history[i]
 		var content=str(row.text).left(300)
 		if row.who=="npc" and not str(row.get("outcome","")).is_empty():content+="\n[Game outcome: "+str(row.outcome).left(160)+"]"
 		messages.append({"role":"user" if row.who=="player" else "assistant","content":content})
