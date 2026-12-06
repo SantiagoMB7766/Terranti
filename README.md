@@ -90,11 +90,23 @@ En Windows se puede usar `py -3 tools/verify.py --long --godot "C:\\ruta\\godot_
 | 0.19 | Encargos, incorporación al grupo por diálogo, resultados reales, memoria por generación y seguimiento al regresar. |
 | 0.20 | Rutas mundiales, delegaciones, reservas extranjeras, tributos, crónica y corrección de misiones duplicadas. |
 | 0.21 | Recuperación de partidas, cachés de rutas, filtro de viajeros, censo y planos extranjeros, visita física, comercio presencial, movimiento y conversación individual. |
-| Posterior a 0.21 | Importación en GitHub, bloqueo de redirecciones HTTP, aislamiento de pruebas, gitignore, documentación unificada e índice de habitantes extranjeros para consultas directas; búsqueda de proximidad sin raíces cuadradas; producción extranjera estacional con consumo, respuesta a escasez y penalización de guerra. Los parámetros económicos son iniciales y requieren equilibrio en ejecución. Se retiran lanzadores y verificadores duplicados y se conserva un único verificador multiplataforma en tools. |
+| Posterior a 0.21 | Importación en GitHub, bloqueo de redirecciones HTTP, aislamiento de pruebas, gitignore, documentación unificada e índice de habitantes extranjeros para consultas directas; búsqueda de proximidad sin raíces cuadradas; producción extranjera estacional con consumo, respuesta a escasez y penalización de guerra. Los parámetros económicos son iniciales y requieren equilibrio en ejecución. Se retiran lanzadores y verificadores duplicados y se conserva un único verificador multiplataforma en tools. Añadidas comprobación estática sin motor, captura visual explícita y protocolo autónomo de ramas y PR. La ejecución con motor sigue pendiente. |
 
 El detalle de las versiones y los documentos anteriores permanece en el historial de Git; no duplicarlo en nuevos archivos de cambios.
 
+### Ciclo de trabajo autónomo
+
+1. Leer README y comprobar la punta de develop, los PR abiertos y los resultados de las pruebas; nunca sobreescribir cambios ajenos ni usar force push.
+2. Elegir un objetivo concreto del siguiente paso; crear una rama dev/*, revisar dependencias y añadir pruebas de regresión. Evitar procesos permanentes, duplicación de estado, trabajo por fotograma y asignaciones innecesarias.
+3. Ejecutar `python3 tools/verify.py --static-only`; cuando exista un entorno con Godot, ejecutar la batería y capturar la interfaz en ES/EN, formatos de escritorio y vertical. Revisar visualmente las capturas, no equiparar su existencia con una revisión artística. Medir tiempos y memoria antes y después cuando se optimice rendimiento.
+4. Revisar diferencias, secretos y archivos generados, abrir PR hacia develop, corregir fallos y fusionar cambios revisados sin alterar main. La promoción a main requiere pruebas de ejecución satisfactorias; no declarar pruebas no realizadas. No solicitar al propietario decisiones ordinarias ni contratar servicios de pago.
+5. Actualizar este README con estado real, pruebas ejecutadas o pendientes y un siguiente paso concreto. Mantener el código y documentación sin duplicados. Git es el registro del detalle; no crear nuevos archivos de versiones.
+
+Para comprobar sin motor: `python3 tools/verify.py --static-only`. Para capturas: `python3 tools/verify.py --visual --godot /ruta/a/godot` (en Linux sin pantalla, anteponer `xvfb-run -a`). Se esperan 48 imágenes en `build/diagnostico/visual/`, fuera del repositorio. La comprobación de archivos PNG no sustituye una inspección visual real.
+
 ## Siguiente desarrollo
+
+**Siguiente paso concreto:** revisar el resultado de la verificación automática y corregir cualquier fallo de importación, ejecución o presentación. Después, introducir cotizaciones de comercio basadas en reservas, con precios visibles antes de confirmar, capacidad de mochila y conservación de materiales. Añadir regresiones de precios, compra, rechazo y guardado. Priorizar posteriormente familias extranjeras y actividad laboral sin duplicar la simulación del atlas.
 
 Consolidar inicio, controles, legibilidad y rendimiento antes de sumar complejidad. Profundizar economía y oficios extranjeros con producción reconciliada, familias y linajes persistentes, mercados y precios, movimiento y rutas físicas, colonización, fauna y ganadería individual. Ampliar suministros, formaciones, portones y asedios, conectando campañas estratégicas con enfrentamientos locales. Dar contenido específico a cada edad (infraestructura antigua, gremios medievales, navegación moderna, industria y redes contemporáneas). Mejorar arte por época, animaciones, sonidos, equilibrio y traducciones. Validar la experiencia de una campaña larga, Windows y Android; iOS y distribución de modelos locales quedan pendientes. No presentar el atlas como un planeta continuo ni los perfiles extranjeros como una economía laboral completa.
 

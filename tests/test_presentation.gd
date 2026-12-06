@@ -12,9 +12,13 @@ func check(value: bool,label: String):
 func settle():
 	for i in range(5):await process_frame
 func capture(name_value: String):
-	if output.is_empty() or DisplayServer.get_name()=="headless":return
+	if output.is_empty():return
+	if DisplayServer.get_name()=="headless":
+		check(false,"Visual capture needs a graphical display")
+		return
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png(output.path_join(name_value+".png"))
+	var image=root.get_texture().get_image()
+	check(not image.is_empty() and image.save_png(output.path_join(name_value+".png"))==OK,"Capture "+name_value)
 func texts(node) -> Array:
 	var result=[]
 	if node is Button or node is Label:result.append(node.text)
