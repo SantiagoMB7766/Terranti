@@ -10,6 +10,10 @@ const HISTORY_LIMIT=6
 const KEEP_ALIVE="10m"
 const COMPACT_KEEP_ALIVE="1m"
 const COMPACT_HISTORY_LIMIT=3
+# UTF-8 bytes of historical text, not an estimate of tokenizer output.
+# The newest exchange is retained even when it alone exceeds this budget.
+const HISTORY_BYTES=1400
+const COMPACT_HISTORY_BYTES=700
 signal exchange_finished(response: Array)
 var port=11434
 var response_timeout=20.0
@@ -64,10 +68,30 @@ static func build_payload(model: String,system: String,history: Array,format_val
 		var content=str(row.text).left(300)
 		if row.who=="npc" and not str(row.get("outcome","")).is_empty():content+="\n[Game outcome: "+str(row.outcome).left(160)+"]"
 		messages.append({"role":"user" if row.who=="player" else "assistant","content":content})
+	trim_history(messages,COMPACT_HISTORY_BYTES if compact else HISTORY_BYTES)
 	var body={"model":model.strip_edges().left(100),"messages":messages,"stream":false,"keep_alive":COMPACT_KEEP_ALIVE if compact else KEEP_ALIVE,"options":{"num_predict":REPLY_TOKENS,"num_ctx":CONTEXT_TOKENS}}
 	if model.strip_edges().to_lower().begins_with("qwen3"):body.think=false
 	if not format_value.is_empty():body.format=format_value
 	return body
+
+static func trim_history(messages: Array,budget: int):
+	# A maximum of six messages enter this function. Count each UTF-8
+	# payload once and drop only whole oldest exchanges.
+	var sizes=PackedInt32Array()
+	var total=0
+	for i in range(1,messages.size()):
+		var length=str(messages[i].content).to_utf8_buffer().size()
+		sizes.append(length);total+=length
+	var start=1
+	while total>budget and start<messages.size():
+		var next_user=start+1
+		while next_user<messages.size() and messages[next_user].role!="user":next_user+=1
+		if next_user>=messages.size():break
+		for i in range(start,next_user):total-=sizes[i-1]
+		start=next_user
+	if start>1:
+		var retained=messages.slice(start)
+		messages.resize(1);messages.append_array(retained)
 
 func _content(model: String,system: String,history: Array,format_value={}) -> String:
 	last_error="";metrics={}
@@ -80,6 +104,8 @@ func _content(model: String,system: String,history: Array,format_value={}) -> St
 		var number=value.get(key,0)
 		metrics[key]=float(number) if number is float or number is int else 0.0
 	if not value.get("message") is Dictionary or not value.message.get("content") is String:last_error="El modelo no devolvió texto.";return ""
+	# Some older local servers omit done; an explicit false is never complete.
+	if value.has("done") and value.done!=true:last_error="El modelo no devolvió una respuesta válida. Prueba otro modelo.";return ""
 	if value.get("done_reason","")=="length":last_error="La respuesta del modelo alcanzó el límite de longitud.";return ""
 	return value.message.content.strip_edges().left(8000)
 

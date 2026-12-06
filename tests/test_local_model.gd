@@ -35,6 +35,8 @@ func run():
  check(action.get("action",{}).get("type")=="follow","Structured language output proposes a validated game action")
  action=await request.converse("good",{},history)
  check(action.is_empty(),"Plain prose cannot masquerade as a valid game action")
+ action=await request.converse("unfinished",{},history)
+ check(action.is_empty(),"A syntactically valid but unfinished reply cannot propose an action")
  var payload=Narrator.build_payload("qwen3:1.7b","context",history,Narrator.SCHEMA)
  check(payload.messages.size()==7 and payload.messages.back().content=="Hola 29","Recent history is bounded and retains the latest message")
  check(payload.think==false and payload.keep_alive=="10m" and payload.options.num_ctx==2048 and payload.options.num_predict==144,"A Qwen3 chat uses the faster local settings")
@@ -50,6 +52,19 @@ func run():
  var completed=Narrator.build_payload("qwen3:1.7b","context",history,Narrator.SCHEMA,true)
  check(completed.messages.size()==3 and completed.messages[1].role=="user","Truncated completed exchanges do not begin with assistant text")
  check(compact.options==payload.options and compact.format==payload.format and history==original,"Memory profile preserves schema, context and stored history")
+ var long_history=[]
+ for i in range(6):
+  long_history.append({"who":"player" if i%2==0 else "npc","text":"á".repeat(300),"outcome":"ó".repeat(160)})
+ long_history.append({"who":"player","text":"Última pregunta"})
+ var long_copy=long_history.duplicate(true)
+ var bounded=Narrator.build_payload("structured","context",long_history,Narrator.SCHEMA)
+ var history_bytes=0
+ for row in bounded.messages.slice(1):history_bytes+=row.content.to_utf8_buffer().size()
+ check(history_bytes<=Narrator.HISTORY_BYTES and bounded.messages[1].role=="user" and bounded.messages.back().content=="Última pregunta","Long multilingual history drops whole old exchanges under the byte budget")
+ check(long_history==long_copy and bounded.messages[0].content=="context","Budget preserves saved history and system facts")
+ var newest=[{"who":"player","text":"界".repeat(300)}]
+ var retained=Narrator.build_payload("structured","context",newest,Narrator.SCHEMA,true)
+ check(retained.messages.size()==2 and retained.messages[1].content==newest[0].text,"Newest question is never lost even above compact budget")
  request.low_memory=true
  action=await request.converse("structured",{"name":"Iris"},ongoing)
  check(action.get("action",{}).get("type")=="follow","Compact profile works with structured dialogue")
