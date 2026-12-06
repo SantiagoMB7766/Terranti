@@ -8,7 +8,7 @@ Objetivo comercial: PC y móvil, compra única de 1,99 €. No se ha publicado t
 
 ## Empezar
 
-Abre `project.godot` con Godot 4.7.2 Standard y pulsa F5. En Windows, `JUGAR_TERRANTI.cmd` permite seleccionar el ejecutable. El repositorio contiene el proyecto fuente, no instaladores ni ejecutables verificados.
+Abre `project.godot` con Godot 4.7.2 Standard y pulsa F5. El repositorio contiene el proyecto fuente, no instaladores ni ejecutables verificados.
 
 - WASD, flechas, mando o clic para caminar; selecciona habitantes para hablar.
 - Vida permite recolectar, talar, picar, pescar, cazar, descansar y cambiar la apariencia.
@@ -53,9 +53,8 @@ Se conserva la carpeta de usuario `GenesisLinajes` (normalmente AppData/Roaming 
 - `assets/`: arte, texturas, iconos y fuentes. Conservar los metadatos de importación y UID.
 - `data/`: cartografía, regiones y traducciones.
 - `tests/`: pruebas y fixtures de migración, interfaz, navegación, simulación y protocolo local simulado.
-- `tools/`: utilidades de preparación de datos.
+- `tools/`: utilidades de preparación de datos y verificador único `verify.py`.
 - `licenses/`: atribuciones y licencias originales de terceros.
-- `verificar.py`, `verificar.ps1` y lanzadores CMD: herramientas de ejecución y verificación.
 
 ## Desarrollo y comprobaciones
 
@@ -63,9 +62,9 @@ Se conserva la carpeta de usuario `GenesisLinajes` (normalmente AppData/Roaming 
 
 Para verificar con Python 3 y el motor instalado:
 
-    python3 verificar.py --long --godot /ruta/a/godot
+    python3 tools/verify.py --long --godot /ruta/a/godot
 
-Windows: `VERIFICAR_TERRANTI.cmd` o `VERIFICAR_TODO.cmd` para la batería larga. Las pruebas de protocolo no requieren un modelo real. El verificador Python aísla los datos de usuario. Los registros históricos documentaban 893 comprobaciones satisfactorias en la 0.18; no se extrapolan a la versión actual. La 0.21 añade pruebas alpha21–alpha26; falta ejecutarlas con el motor, probar Ollama real, verificar rendimiento, dispositivos y exportaciones. Los presets Windows y Android no son instaladores certificados. La importación inicial de GitHub está en el commit 4f6c761; se comprobó una muestra de archivos, no una auditoría exhaustiva.
+En Windows se puede usar `py -3 tools/verify.py --long --godot "C:\\ruta\\godot_console.exe"`. Omitir `--long` ejecuta la batería corta. Las pruebas de protocolo no requieren un modelo real. El verificador Python aísla los datos de usuario. Los registros históricos documentaban 893 comprobaciones satisfactorias en la 0.18; no se extrapolan a la versión actual. La 0.21 añade pruebas alpha21–alpha26; falta ejecutarlas con el motor, probar Ollama real, verificar rendimiento, dispositivos y exportaciones. Los presets Windows y Android no son instaladores certificados. La importación inicial de GitHub está en el commit 4f6c761; se comprobó una muestra de archivos, no una auditoría exhaustiva.
 
 ## Historial resumido
 
@@ -91,7 +90,7 @@ Windows: `VERIFICAR_TERRANTI.cmd` o `VERIFICAR_TODO.cmd` para la batería larga.
 | 0.19 | Encargos, incorporación al grupo por diálogo, resultados reales, memoria por generación y seguimiento al regresar. |
 | 0.20 | Rutas mundiales, delegaciones, reservas extranjeras, tributos, crónica y corrección de misiones duplicadas. |
 | 0.21 | Recuperación de partidas, cachés de rutas, filtro de viajeros, censo y planos extranjeros, visita física, comercio presencial, movimiento y conversación individual. |
-| Posterior a 0.21 | Importación en GitHub, bloqueo de redirecciones HTTP, aislamiento de pruebas, gitignore, documentación unificada e índice de habitantes extranjeros para consultas directas; búsqueda de proximidad sin raíces cuadradas; producción extranjera estacional con consumo, respuesta a escasez y penalización de guerra. Los parámetros económicos son iniciales y requieren equilibrio en ejecución. |
+| Posterior a 0.21 | Importación en GitHub, bloqueo de redirecciones HTTP, aislamiento de pruebas, gitignore, documentación unificada e índice de habitantes extranjeros para consultas directas; búsqueda de proximidad sin raíces cuadradas; producción extranjera estacional con consumo, respuesta a escasez y penalización de guerra. Los parámetros económicos son iniciales y requieren equilibrio en ejecución. Se retiran lanzadores y verificadores duplicados y se conserva un único verificador multiplataforma en tools. |
 
 El detalle de las versiones y los documentos anteriores permanece en el historial de Git; no duplicarlo en nuevos archivos de cambios.
 

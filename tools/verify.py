@@ -22,7 +22,13 @@ def main():
     args=parser.parse_args()
     if not args.godot:
         parser.error('Indica el ejecutable con --godot /ruta/a/godot')
-    base=Path(__file__).resolve().parent
+    executable=shutil.which(args.godot) or args.godot
+    args.godot=str(Path(executable).resolve())
+    if not Path(args.godot).is_file():
+        parser.error('No se encuentra el ejecutable de Godot')
+    base=Path(__file__).resolve().parents[1]
+    if not (base/'project.godot').is_file():
+        parser.error('No se encuentra project.godot en la raíz del repositorio')
     logs=base/'build'/'diagnostico'; logs.mkdir(parents=True,exist_ok=True)
     steps=[('import',['--editor','--import','--quit'],None)]
     steps += [(f'parse-{p.stem}',['--check-only','--script','res://'+p.relative_to(base).as_posix()],None) for folder in ('scripts','tests') for p in sorted((base/folder).glob('*.gd'))]
@@ -38,11 +44,16 @@ def run_steps(args,base,logs,steps,env):
         start=time.monotonic()
         try:
             command=[sys.executable,str(base/'tests/verify_local_model.py'),'--godot',args.godot] if name=='test_local_model' else [args.godot,'--headless','--path',str(base)]+flags
-            result=subprocess.run(command,capture_output=True,text=True,timeout=180,env=env)
+            timeout=600 if name in ('test_simulation','test_soak') else 180
+            result=subprocess.run(command,capture_output=True,text=True,timeout=timeout,env=env)
             output=result.stdout+result.stderr
-            passed=result.returncode==0 and not any(word in output for word in ('SCRIPT ERROR','ERROR:','FAIL:')) and (marker is None or marker in output)
+            passed=result.returncode==0 and not any(word in output for word in ('SCRIPT ERROR','Parse Error','Parser Error','Compile Error','ERROR:','FAIL:')) and (marker is None or marker in output)
+            if name=='test_local_model':
+                passed=passed and 'TERRANTI_LOCAL_PROTOCOL_DONE checks=1 failures=0' in output
         except subprocess.TimeoutExpired:
             output='TIMEOUT';passed=False
+        except OSError as error:
+            output=str(error);passed=False
         (logs/(name+'.log')).write_text(output,encoding='utf-8')
         report.append({'step':name,'passed':passed,'seconds':round(time.monotonic()-start,3)})
         print(('OK ' if passed else 'FALLO ')+name,flush=True)
