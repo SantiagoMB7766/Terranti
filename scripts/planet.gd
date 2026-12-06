@@ -9,6 +9,8 @@ static var _country_indices={}
 # Immutable atlas data: one bounded, lazy numeric cache shared across stories.
 # Keep directional slots to preserve the original floating-point route ordering.
 static var _distances=PackedFloat64Array()
+# 0 unknown, 1 land, 2 early sea, 3 late sea, 4 blocked, 5 non-land not measured.
+static var _edge_access=PackedByteArray()
 const ENVOY_GIFT=10
 const MISSION_NAMES={"explore":"exploración","campaign":"campaña","envoy":"delegación"}
 
@@ -85,29 +87,37 @@ static func km(a: Dictionary,b: Dictionary) -> float:
 	var lat1=deg_to_rad(float(a.lat));var lat2=deg_to_rad(float(b.lat));var dx=deg_to_rad(float(b.lon)-float(a.lon));var dy=lat2-lat1
 	return 6371.0*2*asin(sqrt(clampf(pow(sin(dy/2),2)+cos(lat1)*cos(lat2)*pow(sin(dx/2),2),0,1)))
 
-static func _cached_km(source: String,destination: String) -> float:
+# Routes start at home, pass only through discovered regions and may end at
+# one unknown frontier. Cache both distance and the first allowed navigation level.
+static func _leg(sim,source: String,destination: String) -> float:
+	if source==destination or destination=="ATA" or source=="ATA":return INF
+	countries()
+	var i=int(_country_indices.get(source,-1));var j=int(_country_indices.get(destination,-1))
+	if i<0 or j<0:return INF
 	var count=_countries.size()
 	if _distances.is_empty():
 		_distances.resize(count*count)
-		_distances.fill(-1.0)
-	var slot=int(_country_indices[source])*count+int(_country_indices[destination])
-	if _distances[slot]<0.0:_distances[slot]=km(_by_id[source],_by_id[destination])
-	return _distances[slot]
-
-# Routes start at home, pass only through discovered regions and may end at
-# one unknown frontier. Distances are geographic approximations, not roads.
-static func _leg(sim,source: String,destination: String) -> float:
-	if source==destination or destination=="ATA" or source=="ATA":return INF
-	var a=country(source);var b=country(destination)
-	if a.is_empty() or b.is_empty():return INF
-	# France includes French Guiana in this dataset, but its route anchor is in Europe.
-	# These overseas borders are not overland links between the route anchors.
-	var overseas=(source=="FRA" and destination in ["BRA","SUR"]) or (destination=="FRA" and source in ["BRA","SUR"])
-	if not overseas and (destination in a.neighbors or source in b.neighbors):return _cached_km(source,destination)
+		_edge_access.resize(count*count)
+	var slot=i*count+j
 	var era=int(sim.s.era)
-	if era<1:return INF
-	var distance=_cached_km(source,destination)
-	return distance if distance<(12000 if era>=8 else 1800) else INF
+	var access=int(_edge_access[slot])
+	if access==0:
+		var a=_countries[i];var b=_countries[j]
+		# French Guiana borders do not connect the European anchor overland.
+		var overseas=(source=="FRA" and destination in ["BRA","SUR"]) or (destination=="FRA" and source in ["BRA","SUR"])
+		if not overseas and (destination in a.neighbors or source in b.neighbors):
+			_distances[slot]=km(a,b)
+			access=1
+		else:access=5
+		_edge_access[slot]=access
+	# Early land-only routes do not need a distance for non-neighbors.
+	if access==5 and era>=1:
+		var distance=km(_countries[i],_countries[j])
+		_distances[slot]=distance
+		access=2 if distance<1800 else 3 if distance<12000 else 4
+		_edge_access[slot]=access
+	if access==1 or (access==2 and era>=1) or (access==3 and era>=8):return _distances[slot]
+	return INF
 
 static func _network(sim) -> Dictionary:
 	ensure(sim)
