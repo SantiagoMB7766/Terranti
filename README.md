@@ -75,6 +75,8 @@ El calendario usa una periodización occidental simplificada: las transiciones t
 
 ## IA y conversaciones locales
 
+La IA de utilidad da prioridad a la supervivencia también en menores con hambre o salud crítica; conserva el intervalo de estabilidad de objetivos tras recuperarse y las restricciones de trabajo por edad. Se añaden cinco regresiones de transición, pendientes de CI en esta rama.
+
 Sin modelo, las conversaciones usan reglas sencillas. Para lenguaje libre instala [Ollama](https://ollama.com/download) y ejecuta:
 
     ollama pull qwen3:1.7b
