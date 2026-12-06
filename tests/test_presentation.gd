@@ -109,6 +109,29 @@ func run():
 			if locale=="en":collect(app)
 			await capture("simple_settings_%s_%dx%d" % [locale,dimensions.x,dimensions.y]);app._close_dialog()
 			check(not app.world.background_idle,"Closing the modal resumes normal world rendering "+locale+str(dimensions))
+			# Use the real journey and census instead of fake interface records.
+			app.sim.create("Clan del Roble","Aren",app.look,-3.7,40.4,1,59173);app._play();app.paused=true
+			app.sim.s.planet.regions.PRT.known=true;app.sim.s.planet.regions.PRT.clans[0].status="peace"
+			var visit=app.sim.Districts.Visit
+			var departed=visit.depart(app.sim,"PRT",0)
+			check(visit.active(app.sim),"Visual fixture starts a foreign visit "+departed)
+			if not visit.active(app.sim):continue
+			visit.tick(app.sim,float(visit.state(app.sim).remaining)+1)
+			var resident=visit.layout(app.sim).residents[0]
+			var id=int(resident.person[0]);var point=visit.position(app.sim,resident)
+			app.sim.player().x=point.x;app.sim.player().y=point.y
+			app.world.attach(app.sim);await settle()
+			app._foreign_resident(id);await settle();app.Language.refresh(app)
+			var face=app.modal.find_child("ForeignPortrait",true,false) if is_instance_valid(app.modal) else null
+			check(face is TextureRect and face.texture!=null,"Foreign resident card has a cached portrait")
+			await capture("foreign_resident_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			app._foreign_chat(id);await settle();app.Language.refresh(app)
+			face=app.modal.find_child("ForeignPortrait",true,false) if is_instance_valid(app.modal) else null
+			check(face is TextureRect and face.texture!=null,"Foreign dialogue has the same resident identity header")
+			await capture("foreign_chat_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			app._modal_back();await settle()
+			check(is_instance_valid(app.modal) and app.modal.find_child("ForeignPortrait",true,false)!=null,"Back restores foreign resident card")
+			app._close_dialog()
 	var file=FileAccess.open("user://tests/english_ui_review.json",FileAccess.WRITE);file.store_string(JSON.stringify(untranslated.keys()));file.close()
 	app.Language.use("es")
 	print("TERRANTI_PRESENTATION_DONE checks=%d failures=%d" % [checks,failures]);quit(1 if failures else 0)

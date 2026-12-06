@@ -29,7 +29,7 @@ static func prune(census: Dictionary):
 	for key in census.threads.keys():
 		if not alive.has(key):census.threads.erase(key)
 
-static func profile(sim,id: int) -> Dictionary:
+static func profile(sim,id: int,full_family: bool=false) -> Dictionary:
 	var visit=sim.Districts.Visit;var row=visit.resident(sim,id)
 	if row.is_empty():return {}
 	var v=visit.state(sim);var clan=visit.host(sim)
@@ -37,7 +37,8 @@ static func profile(sim,id: int) -> Dictionary:
 	var n=int(identity.hash());var age=sim.Planet.Settlement.age(row.person,sim.Clock.day(sim))
 	var family=sim.Planet.Settlement.family(clan.settlement,id)
 	# Keep linguistic context bounded; full relationships remain in the census.
-	family.children=family.children.slice(0,6);family.siblings=family.siblings.slice(0,6)
+	if not full_family:
+		family.children=family.children.slice(0,6);family.siblings=family.siblings.slice(0,6)
 	return {"family":family,"name":row.person[2],"age":age,"clan":clan.name,"era":sim.Catalog.ERAS[int(clan.era)],"trait":TRAITS[posmod(n,TRAITS.size())],"role":"Niño" if age<16 else ROLES[posmod(floori(float(n)/TRAITS.size()),ROLES.size())],"visitor":sim.player().name,"food":int(clan.food),"wood":int(sim.Planet.timber_stock(clan)),"relations":clan.status}
 
 static func history(sim,id: int) -> Array:
