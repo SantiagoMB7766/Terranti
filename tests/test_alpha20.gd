@@ -127,6 +127,12 @@ func run():
 	# The calendar guard prevents duplicate production for the same day.
 	var once=host.duplicate(true);Planet.day_tick(sim)
 	check(host==once,"Repeated day tick does not produce resources twice")
+	# Discrete atlas values must never be silently rounded on restoration.
+	for field in ["population","era","fort","war","last_day"]:
+		var corrupt=copy(sim.s)
+		if field=="last_day":corrupt.planet.last_day=1.5
+		else:corrupt.planet.regions.PRT.clans[0][field]=0.5
+		check(not sim.validate(corrupt),"Fractional atlas field rejected: "+field)
 	# Exhaustively compare every directional atlas edge at each navigation level.
 	var countries=Planet.countries();var equivalent=true;var cases=0
 	for era in [0,1,8]:
