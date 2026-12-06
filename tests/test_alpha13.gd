@@ -31,6 +31,7 @@ func run():
  var boundary=fresh()
  Clock.advance(boundary,Clock.MONTH_SECONDS-0.000005)
  check(boundary.s.month==0 and Clock.day(boundary)==29 and boundary.s.planet.last_day==29,"A nearly completed month cannot skip its final daily tick")
+ boundary.s.rng=str(boundary.rng.state)
  var loaded_boundary=Sim.new()
  check(loaded_boundary.restore(json_copy(boundary.s)),"A save just before the boundary restores")
  Clock.advance(boundary,0.000005);Clock.advance(loaded_boundary,0.000005)
