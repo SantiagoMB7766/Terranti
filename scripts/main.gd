@@ -38,6 +38,10 @@ const PANEL = Color("24352e")
 const BG = Color("182922")
 var sim = Sim.new()
 var shell: Control
+var title_layout: VBoxContainer
+var title_panel: PanelContainer
+var title_heading: Label
+var title_tagline: Label
 var toast: Label
 var toast_time = 0.0
 var mode = "title"
@@ -266,10 +270,12 @@ func _main_menu():
 	shell.add_child(margins)
 	var scroll=ScrollContainer.new();scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;margins.add_child(scroll)
 	var layout=_vbox(scroll,14);layout.size_flags_horizontal=Control.SIZE_EXPAND_FILL;layout.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	_label(layout,"TERRANTI",48,GOLD,true)
-	_label(layout,"Tu pueblo. Su lugar en la historia.",17,TEXT)
+	title_layout=layout
+	title_heading=_label(layout,"TERRANTI",48,GOLD,true)
+	title_tagline=_paragraph(layout,"Tu pueblo. Su lugar en la historia.",17,TEXT)
 	var spacer=Control.new();spacer.custom_minimum_size.y=24;layout.add_child(spacer)
 	var panel=PanelContainer.new();panel.custom_minimum_size.x=300;panel.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+	title_panel=panel
 	panel.add_theme_stylebox_override("panel",_style(Color("e4dcc2"),Color("958465"),3));layout.add_child(panel)
 	var margin=MarginContainer.new()
 	for key in ["margin_left","margin_right","margin_top","margin_bottom"]:margin.add_theme_constant_override(key,18)
@@ -289,6 +295,7 @@ func _main_menu():
 	for entry in [["es","Español"],["en","English"]]:
 		var code=str(entry[0]);var button=_button(languages,entry[1],func():_language(code));button.custom_minimum_size=Vector2(100,34);button.disabled=code==Language.locale
 	var version=_label(col,"Alfa 0.21",11,Color("564d3c"));version.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_responsive_title()
 	Language.refresh(self)
 
 func _language(code: String):
@@ -1399,7 +1406,18 @@ func _screen_changed():
 func _relayout():
 	if mode=="play" and is_instance_valid(nav_grid):_responsive_play()
 	elif mode=="creator" and is_instance_valid(creator_body):_responsive_creator()
+	elif mode=="title" and is_instance_valid(title_layout):_responsive_title()
 	toast_panel.offset_left=-minf(300,size.x*0.5-12);toast_panel.offset_right=minf(300,size.x*0.5-12)
+
+# Keep the atlas visible behind a centered, wider menu on tall screens.
+# Resizing never rebuilds the menu or reloads saved-game summaries.
+func _responsive_title():
+	var vertical_layout=size.y>size.x
+	title_layout.alignment=BoxContainer.ALIGNMENT_CENTER if vertical_layout else BoxContainer.ALIGNMENT_BEGIN
+	title_panel.size_flags_horizontal=Control.SIZE_SHRINK_CENTER if vertical_layout else Control.SIZE_SHRINK_BEGIN
+	title_panel.custom_minimum_size.x=minf(480.0,maxf(0.0,size.x-64.0)) if vertical_layout else 300.0
+	title_heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER if vertical_layout else HORIZONTAL_ALIGNMENT_LEFT
+	title_tagline.horizontal_alignment=title_heading.horizontal_alignment
 
 func _responsive_creator():
 	var narrow=size.x<980

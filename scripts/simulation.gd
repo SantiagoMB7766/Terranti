@@ -1864,8 +1864,14 @@ func restore(raw) -> bool:
 	for key in s.dialogue.threads:
 		var resident=person(int(key))
 		for turn in s.dialogue.threads[key]:
-			if not turn.has("actor"):turn.actor=int(s.player)
+			turn.actor=int(turn.get("actor",s.player))
 			if not turn.has("speaker"):turn.speaker=str(player().name if turn.who=="player" else resident.get("name","Habitante")).left(120)
+	for order in s.dialogue.orders.values():order.until=int(order.until)
+	for key in s.dialogue.gifts:s.dialogue.gifts[key]=int(s.dialogue.gifts[key])
+	# Restore integer identities in lazy foreign censuses, without generating new residents.
+	for region in s.planet.regions.values():
+		for clan in region.clans:
+			if clan.has("settlement"):Planet.Settlement.restore_types(clan.settlement)
 	_rebuild_roads()
 	for mission in s.planet.missions:
 		mission.people=mission.people.map(func(id):return int(id))
