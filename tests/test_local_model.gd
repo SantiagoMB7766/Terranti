@@ -35,6 +35,11 @@ func run():
  check(action.get("action",{}).get("type")=="follow","Structured language output proposes a validated game action")
  check(request.metrics.has("first_content_duration") and request.metrics.first_content_duration>0 and request.metrics.wall_duration>=request.metrics.first_content_duration,"Streaming measures first content separately from full response")
  check(action.get("reply")=="Puedo caminar contigo, sí.","Fragmented UTF-8 reply is assembled before JSON validation")
+ action=await request.converse("many_records",{},history)
+ check(action.get("reply")=="Puedo caminar contigo, sí.","Many small records and a long fragmented metadata line assemble correctly")
+ check(request.metrics.get("eval_count",-1)==0 and request.metrics.get("eval_duration",-1)==0 and request.metrics.get("load_duration",-1)==0,"Invalid or negative diagnostics are sanitized")
+ result=await request._content("long_content","context",history)
+ check(result.is_empty() and not request.last_error.is_empty(),"Oversized nonstreaming content is rejected instead of truncated")
  var probe={"ran":false,"unchanged":false}
  create_timer(0.05).timeout.connect(func():
   probe.ran=true

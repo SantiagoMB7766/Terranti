@@ -25,6 +25,7 @@ class Handler(BaseHTTPRequestHandler):
   if model=='broken':body=b'not json'
   elif model=='wrong_type':body=b'{"message":{"content":123}}'
   elif model=='oversize':body=json.dumps({'message':{'content':'x'*300000}}).encode()
+  elif model=='long_content':body=json.dumps({'message':{'content':'x'*8001}}).encode()
   elif model=='unfinished':body=json.dumps({'message':{'content':json.dumps({'reply':'I can walk with you.','intent':'neutral','action':{'type':'follow','job':''}})},'done':False}).encode()
   elif model in ('structured','chunked','qwen3:1.7b'):body=json.dumps({'message':{'content':json.dumps({'reply':'I can walk with you.','intent':'neutral','action':{'type':'follow','job':''}})},'done_reason':'stop','total_duration':3000000000,'load_duration':1000000000,'eval_duration':1000000000,'eval_count':50,'prompt_eval_count':20,'prompt_eval_duration':250000000}).encode()
   else:body=json.dumps({'message':{'content':'Estoy preparando mi jornada, Aren.'}}).encode()
@@ -34,7 +35,7 @@ class Handler(BaseHTTPRequestHandler):
    else:
     envelope=json.loads(body)
     content=envelope['message']['content']
-    if model in ('structured','chunked'):
+    if model in ('structured','chunked','many_records'):
      content=json.dumps({'reply':'Puedo caminar contigo, sí.','intent':'neutral','action':{'type':'follow','job':''}},ensure_ascii=False)
     if model=='foreign':content=json.dumps({'reply':'Hola, viajero.'})
     def line(part,done=False,**metrics):
@@ -43,6 +44,10 @@ class Handler(BaseHTTPRequestHandler):
     if model!='unfinished':
      metrics={k:v for k,v in envelope.items() if k not in ('message','done')}
      chunks.append(line('',True,**metrics))
+    if model=='many_records':
+     # Exercise several records in a read, and a long line split over reads.
+     chunks=[b''.join(line(character) for character in content),
+             line('',True,eval_count=-1,eval_duration='bad',load_duration=-2,padding='x'*30000)]
    try:
     chunked=model=='chunked'
     if chunked:self.protocol_version='HTTP/1.1'
