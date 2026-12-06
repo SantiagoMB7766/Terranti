@@ -33,7 +33,7 @@ func run():
 	var household={"next_id":5,"people":[[1,-30*360,"Ari"],[2,-8*360,"Lía"],[3,-4*360,"Milo"],[4,-24*360,"Nora"]]}
 	Settlement.ensure_families(household,0)
 	check(Settlement.valid(household,4,0),"Initial household has valid age-gapped family links")
-	check(Settlement.family(household,2).parent=="Ari" and "Milo" in Settlement.family(household,1).children,"Parent and child profiles share the same relationship")
+	check(Settlement.family(household,2).parent=="Ari" and "Lía" in Settlement.family(household,1).children and Settlement.family(household,3).parent=="Nora","Parent and child profiles share the same relationship")
 	var family_clan={"population":5,"settlement":household}
 	Settlement.reconcile_population(family_clan,17,"fixture",0)
 	check(household.parents.has("5") and Settlement.valid(household,5,0),"Newborn receives a living parent when eligible")
