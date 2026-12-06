@@ -2056,7 +2056,7 @@ func _foreign_chat(id: int):
 	cancel.hide()
 	var timer=Timer.new();timer.wait_time=1.0;content.add_child(timer)
 	timer.timeout.connect(func():
-		if is_instance_valid(pending.request):status.text=Language.text("Esperando al modelo local… %d s" % int((Time.get_ticks_msec()-int(pending.started))/1000.0)))
+		if is_instance_valid(pending.request):status.text=Language.text(pending.request.generation_status(int((Time.get_ticks_msec()-int(pending.started))/1000.0))))
 	var render=func():
 		for child in history.get_children():history.remove_child(child);child.queue_free()
 		for turn in ForeignDialogue.history(sim,id):
@@ -2162,7 +2162,7 @@ func _chat(id: int):
 	timer.timeout.connect(func():
 		if is_instance_valid(pending.request):
 			var elapsed=int((Time.get_ticks_msec()-int(pending.started))/1000.0)
-			status.text=Language.text("Esperando al modelo local… %d s" % elapsed))
+			status.text=Language.text(pending.request.generation_status(elapsed)))
 	var render=func():
 		var summary="Confianza: %d" % int(sim.relationship(id))
 		if sim.s.districts.party.has(str(id)):summary+=" · "+Language.text("En tu grupo de viaje")
