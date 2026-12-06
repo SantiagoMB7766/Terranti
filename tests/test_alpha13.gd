@@ -28,6 +28,31 @@ func run():
  Clock.advance(sim,Clock.MONTH_SECONDS-Clock.DAY_SECONDS*7)
  check(sim.s.month==1 and absf(sim.s.calendar.seconds)<0.001,"A month wraps once and preserves the calendar remainder")
  check(absf(sim.player().age-age-1.0/12)<0.0001,"One month applies one demographic update")
+ var boundary=fresh()
+ Clock.advance(boundary,Clock.MONTH_SECONDS-0.000005)
+ check(boundary.s.month==0 and Clock.day(boundary)==29 and boundary.s.planet.last_day==29,"A nearly completed month cannot skip its final daily tick")
+ boundary.s.rng=str(boundary.rng.state)
+ var loaded_boundary=Sim.new()
+ check(loaded_boundary.restore(JSON.parse_string(JSON.stringify(boundary.s,"",true,true))),"A save just before the boundary restores")
+ Clock.advance(boundary,0.000005);Clock.advance(loaded_boundary,0.000005)
+ check(boundary.s.month==1 and Clock.day(boundary)==30 and boundary.s.planet.last_day==30,"Closing the month executes the final daily tick exactly once")
+ # Compare the strategic state field by field, not Variant representation
+ # or the local summary, which is synchronized with restored home agents.
+ var equivalent=loaded_boundary.s.planet.last_day==boundary.s.planet.last_day and loaded_boundary.s.month==boundary.s.month
+ for region_id in boundary.s.planet.regions:
+  if region_id==boundary.s.planet.origin:continue
+  var left=boundary.s.planet.regions[region_id];var right=loaded_boundary.s.planet.regions[region_id]
+  if left.known!=right.known:equivalent=false
+  for index in range(left.clans.size()):
+   for field in left.clans[index]:
+    var x=left.clans[index][field];var y=right.clans[index].get(field)
+    if x is float:
+     if not (y is float or y is int) or not is_equal_approx(float(x),float(y)):equivalent=false
+    elif x!=y:equivalent=false
+ check(equivalent,"Restored boundary preserves all foreign clan stocks, population, era and strategy")
+ var before_invalid=boundary.s.duplicate(true)
+ Clock.advance(boundary,INF);Clock.advance(boundary,NAN);Clock.advance(boundary,-1)
+ check(boundary.s==before_invalid,"Nonfinite or negative elapsed time cannot mutate the calendar")
  sim=fresh();Clock.advance(sim,Clock.DAY_SECONDS*7)
  check(Clock.day(sim)==7,"The weekly interval remains consistent after resetting")
  var raw=JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/alpha12_workshop.json"));var migrated=Sim.new()

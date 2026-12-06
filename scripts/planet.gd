@@ -386,10 +386,13 @@ static func day_tick(sim):
 	sim.s.planet.last_day=day
 	var random=RandomNumberGenerator.new();random.seed=int(sim.s.seed)+day*7187
 	var season_cycle=cos(TAU*float(posmod(day,360))/360.0)
-	for id in sim.s.planet.regions:
-		var region=sim.s.planet.regions[id]
+	# JSON may sort the region dictionary on save. Keep the RNG sequence
+	# and allocation of limited trading stock independent of insertion order.
+	for definition in countries():
+		var id=str(definition.id)
 		if id==sim.s.planet.origin:continue
-		var season=-0.12*clampf(float(country(id).lat)/60.0,-1.0,1.0)*season_cycle
+		var region=sim.s.planet.regions[id]
+		var season=-0.12*clampf(float(definition.lat)/60.0,-1.0,1.0)*season_cycle
 		for index in range(region.clans.size()):
 			var clan=region.clans[index]
 			produce_day(clan,season)
