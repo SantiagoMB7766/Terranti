@@ -39,6 +39,9 @@ func run():
 		for locale in ["es","en"]:
 			app.Language.use(locale);app._main_menu();await settle()
 			check(("New story" if locale=="en" else "Nueva historia") in texts(app.shell),"Title uses "+locale+" at "+str(dimensions))
+			var tall=dimensions.y>dimensions.x
+			check(app.title_heading.horizontal_alignment==(HORIZONTAL_ALIGNMENT_CENTER if tall else HORIZONTAL_ALIGNMENT_LEFT),"Title alignment follows orientation "+locale+str(dimensions))
+			check(not tall or absf(app.title_panel.get_global_rect().get_center().x-app.get_global_rect().get_center().x)<3.0,"Portrait title card is centered "+locale+str(dimensions))
 			await capture("simple_title_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
 			app.sim.create("Clan del Roble","Aren",app.look,-3.7,40.4,1,20261125);app._play();app.paused=true;await settle()
 			check(app.bottom_buttons.size()==4 and not app.council_button.visible,"A new story has four primary actions "+locale+str(dimensions))
