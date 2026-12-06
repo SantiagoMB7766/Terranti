@@ -385,8 +385,12 @@ static func day_tick(sim):
 				clan.food=maxf(0,clan.food-1);clan.population=maxi(8,int(clan.population)-(1 if random.randf()<0.04 else 0))
 				if clan.food<12 or random.randf()<0.025:clan.war=-1
 			elif random.randf()<0.001*float(clan.temper):clan.war=(index+1+random.randi_range(0,1))%3
-			if clan.has("settlement") and clan.settlement.people.size()!=int(clan.population):
-				Settlement.reconcile_population(clan,int(sim.s.seed),"%s:%d" % [id,index],day)
+			if clan.has("settlement"):
+				if clan.settlement.people.size()!=int(clan.population):
+					Settlement.reconcile_population(clan,int(sim.s.seed),"%s:%d" % [id,index],day)
+				elif day%30==0:
+					Settlement.ensure_partners(clan.settlement,day)
+					Settlement.refresh_partners(clan.settlement,day)
 	# The active region is simulated in detail, so its summary is synchronized instead of duplicated.
 	var locals=sim.s.planet.regions[sim.s.planet.origin].clans
 	if locals.size()==3:
