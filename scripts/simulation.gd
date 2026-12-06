@@ -38,6 +38,8 @@ var s = {}
 var nav = AStarGrid2D.new()
 var movement_time = 0.0
 var combat_clock = 0.0
+const COMBAT_INTERVAL=0.7
+const COMBAT_EPSILON=0.000000001
 var resource_cache = {}
 var road_cells = {}
 var spatial = {}
@@ -545,7 +547,7 @@ func _decide(a: Dictionary):
 	s.stats.decisions += 1
 
 func advance_movement(dt: float):
-	if s.is_empty() or bool(s.get("game_over",false)): return
+	if not is_finite(dt) or dt<=0.0 or s.is_empty() or bool(s.get("game_over",false)): return
 	movement_time += dt
 	combat_clock += dt
 	_index_spatial()
@@ -563,8 +565,11 @@ func advance_movement(dt: float):
 			a.x=p.x;a.y=p.y
 			if p.distance_to(goal)<0.04:a.pi+=1
 		if a.pi>=a.path.size(): _work(a,dt)
-	if combat_clock>=0.7:
-		combat_clock=0
+	# Retain the remainder and compensate binary rounding (seven 0.1 s
+	# steps must fire one 0.7 s pulse, not wait for an eighth step).
+	var combat_ticks=floori((combat_clock+COMBAT_EPSILON)/COMBAT_INTERVAL)
+	combat_clock=maxf(0.0,combat_clock-combat_ticks*COMBAT_INTERVAL)
+	for pulse in range(combat_ticks):
 		for a in s.agents:
 			if a.id==s.player or a.health<=0 or a.age<16 or Planet.away(self,int(a.id)):continue
 			if a.house==s.house and s.war_order=="Retirada":continue
@@ -582,11 +587,12 @@ func advance_movement(dt: float):
 	Dialogue.tick(self,dt)
 	Manual.tick(self,dt)
 	Research.tick(self,dt)
-	spatial_active=false;step_people.clear()
-	# Cleanup and conquest checks run at combat frequency, not every rendered frame.
-	if combat_clock==0:
-		_update_sieges(0.7)
-		Frontiers.tick(self,0.7)
+	spatial_active=false;step_people.clear();spatial.clear()
+	# Cleanup and conquest checks share the combat cadence.
+	for pulse in range(combat_ticks):
+		if bool(s.get("game_over",false)):break
+		_update_sieges(COMBAT_INTERVAL)
+		Frontiers.tick(self,COMBAT_INTERVAL)
 		_cleanup()
 
 func _work(a: Dictionary, dt: float):
@@ -1277,7 +1283,7 @@ func _social_month():
 				remember(a,"Comenzó una rivalidad con "+b.name+".",-3)
 				remember(b,"Comenzó una rivalidad con "+a.name+".",-3)
 			break
-	spatial_active=false
+	spatial_active=false;step_people.clear();spatial.clear()
 
 func _close_kin(a: Dictionary,b: Dictionary) -> bool:
 	if a.id==b.id or a.parents.has(b.id) or b.parents.has(a.id) or a.children.has(b.id) or b.children.has(a.id):return true

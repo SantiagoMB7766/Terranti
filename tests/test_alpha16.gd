@@ -35,6 +35,21 @@ func run():
 	check(Portrait.texture(look,false,false,1).get_image().get_data()!=Portrait.texture(look,false,false,3).get_image().get_data(),"Opposite strides alternate the feet and arms")
 	check(Portrait.texture(look,false,false,0,0,"","down").get_image().get_data()!=Portrait.texture(look,false,false,0,0,"","up").get_image().get_data(),"Rear-facing sprites do not keep front-facing eyes")
 	check(Portrait.texture(look,false,false,0,0,"","right").get_image().get_data()!=Portrait.texture(look,false,false,0,0,"","left").get_image().get_data(),"Left and right use different facing sprites")
+	# A serialized look, added metadata and ordinary job labels must not
+	# cause duplicate GPU texture allocations for identical pixels.
+	var canonical=Portrait.texture(look,false,false,0,0,"Recolector","down")
+	var alternate=JSON.parse_string(JSON.stringify(look));alternate.debug_metadata="ignored"
+	check(Portrait.texture(alternate,false,false,0,0,"Leñador","down")==canonical,"Equivalent portraits share one cached texture")
+	check(Portrait.texture(look,false,false,0,9,"Bombero","down")!=Portrait.texture(look,false,false,0,9,"Vigilante","down"),"Modern uniforms keep separate textures")
+	check(Portrait.texture(look,false,false,2)==Portrait.texture(look,false,false,4),"Identical neutral walking poses share their texture")
+	# Fill beyond the hard cache limit without resetting the entire cache.
+	for i in range(Portrait.CACHE_LIMIT+12):
+		var variant={"skin":i%5,"hair":int(i/5)%6,"style":int(i/30)%6,"cloth":int(i/180)%6}
+		Portrait.texture(variant)
+	var recent=Portrait.texture({"skin":4,"hair":5,"style":5,"cloth":5},true)
+	Portrait.texture({"skin":3,"hair":5,"style":5,"cloth":5},true)
+	check(Portrait.cache.size()==Portrait.CACHE_LIMIT and Portrait.cache_order.size()==Portrait.CACHE_LIMIT,"Portrait cache keeps a strict memory bound")
+	check(Portrait.texture({"skin":4,"hair":5,"style":5,"cloth":5},true)==recent,"Eviction does not discard recently cached portraits")
 	var farm=Art.texture("farm",2).get_image()
 	check(farm.get_pixel(20,10).a==0 and farm.get_pixel(20,44).a>0,"Crop beds sit on the ground and have no floating building roof")
 	check(sim.Craft.amount(sim,1,"weapons")==1,"A new founder has one hunting tool without navigating crafting menus")
