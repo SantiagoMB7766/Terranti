@@ -85,14 +85,19 @@ static func month(sim):
 				if pressure:link.opinion=maxf(-100,link.opinion-8);link.grievance=minf(100,link.grievance+10)
 				else:link.opinion=minf(100,link.opinion+2);link.grievance=maxf(0,link.grievance-2)
 			if int(sim.s.difficulty)==0 or int(sim.s.month)<24 or int(sim.s.month)<int(link.truce_until) or link.opinion> -30 or link.grievance<25:continue
-			var attacker=first if power(sim,first)>power(sim,second) else second
+			var power_a=power(sim,first);var power_b=power(sim,second)
+			var attacker=first if power_a>power_b else second
 			var defender=second if attacker==first else first
-			if power(sim,attacker)<power(sim,defender)*1.15 or sim.stock_for(attacker).food<sim._population_of(attacker)*3+12:continue
+			var attack_power=power_a if attacker==first else power_b
+			var defend_power=power_b if attacker==first else power_a
+			var population=pop_a if attacker==first else pop_b
+			if attack_power<defend_power*1.15 or sim.stock_for(attacker).food<population*3+12:continue
 			# A clan already fighting the player does not open a second front.
 			if sim.relation(attacker).get("status","")=="war":continue
-			link.status="war";link.war_since=int(sim.s.month);sim.s.stats.battles+=1
+			link.status="war";link.war_since=int(sim.s.month)
 			var deployed=mobilize(sim,attacker,defender)
 			if deployed==0:link.status="peace";link.war_since=-1;continue
+			sim.s.stats.battles+=1
 			sim.log_event(sim.s.families[attacker-1].name+" entra en guerra con "+sim.s.families[defender-1].name+" por la presión sobre sus recursos.","war")
 		elif link.status=="war":
 			if stock_a.food<pop_a*1.5 or stock_b.food<pop_b*1.5 or int(sim.s.month)-int(link.war_since)>24:

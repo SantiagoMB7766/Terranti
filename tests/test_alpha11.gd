@@ -123,7 +123,17 @@ func run():
 	for a in sim.s.agents:
 		if a.house==2 and a.role=="Guardián":a.skills[2]=12
 	var stock_before=float(sim.stock_for(2).food)
+	# A clan can be stronger but unable to deploy a field army.
+	var guards=[]
+	for a in sim.s.agents:
+		if a.house==2 and a.role=="Guardián":guards.append(a)
+	for i in range(1,guards.size()):guards[i].health=40
+	var battles_before=sim.s.stats.battles
 	Frontiers.month(sim)
+	check(frontier.status=="peace" and sim.s.stats.battles==battles_before and sim.stock_for(2).food==stock_before,"An aborted rival deployment cannot count as a war or spend supplies")
+	for a in guards:a.health=100
+	Frontiers.month(sim)
+	check(sim.s.stats.battles==battles_before+1,"Only a successful deployment increments rival war statistics")
 	check(frontier.status=="war" and sim.relation(2).status=="peace" and sim.relation(3).status=="peace","Rival war does not drag the player into conflict")
 	check(sim.stock_for(2).food<stock_before,"Rival mobilization pays for actual troops")
 	var attackers=[]

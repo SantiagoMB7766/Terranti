@@ -87,7 +87,7 @@ static func upgrade(sim,mode: String) -> String:
 static func valid(state: Dictionary,raw: Dictionary) -> bool:
 	if state.get("vehicle","foot") not in ["foot","cart","ox_cart"] or not state.get("party",{}) is Dictionary or state.get("party",{}).size()>3:return false
 	for key in state.get("party",{}):
-		if not str(key).is_valid_int() or int(key)==int(raw.player):return false
+		if not Checks.id_key(key) or int(key)==int(raw.player):return false
 		var found=false
 		for a in raw.agents:
 			if int(a.id)==int(key):found=true
