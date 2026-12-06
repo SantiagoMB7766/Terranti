@@ -1,7 +1,7 @@
-# Importación Alfa 0.21 — pendiente
+# Importación Alfa 0.21
 
-La rama develop contiene una importación parcial de la integración Ollama y sus pruebas, con bloqueo de redirecciones HTTP. No es una versión ejecutable del juego. No fusionar hasta incorporar el proyecto Godot completo, sus datos, recursos y licencias.
+Importación recibida en `develop` mediante GitHub Desktop, commit `4f6c7611eaa19e33b7aea5b11c0ad76959e6ccf2`.
 
-La base local de Alfa 0.21 contiene 256 archivos. Se comprobaron los 11 JSON y referencias literales de recursos, sin errores encontrados; no equivale a ejecutar Godot. Las pruebas nuevas de redirecciones están pendientes de ejecución con el motor.
+La comparación con `main` devuelve 258 archivos modificados, incluidos los 257 archivos del paquete de importación y este documento previo. Se comprobaron los SHA de 13 archivos representativos contra el ZIP original (configuración, escena, código, pruebas, licencia, datos, imágenes y fuente tipográfica), todos coincidentes. Se comprobó que `.gitignore` conserva las reglas acordadas y que `export_presets.cfg` no presenta credenciales no vacías en la comprobación preliminar. No equivale a una auditoría exhaustiva de los archivos ni a ejecutar el juego.
 
-El traslado directo mediante Git no está disponible desde el entorno actual. Mantener main sin cambios hasta verificar la importación completa y ejecutar las pruebas. No incluir guardados, credenciales ni cachés. No usar servicios de pago.
+Estado: importación recibida; pendiente ejecutar pruebas de Godot y configurar integración continua antes de fusionar a `main`. Mantener guardados, credenciales, cachés y resultados de pruebas fuera del repositorio. No usar servicios de pago.
