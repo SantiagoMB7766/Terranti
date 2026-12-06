@@ -56,6 +56,17 @@ func run():
 			var key=sim._bond_key(traveller,int(resident.id))
 			if sim.s.bonds.get(key,0)!=before.get(key,0):unchanged=false
 	check(unchanged,"Monthly local encounters never connect distant travellers to residents")
+	check(sim.step_people.is_empty() and sim.spatial.is_empty() and not sim.spatial_active,"Monthly encounters release transient indexes")
+	var cadence=fresh()
+	for i in range(7):cadence.advance_movement(0.1)
+	check(is_zero_approx(cadence.combat_clock),"Seven fixed steps reach the combat pulse without an extra frame")
+	for i in range(3):cadence.advance_movement(0.25)
+	check(absf(cadence.combat_clock-0.05)<0.0000001,"Combat retains the elapsed fraction after a pulse")
+	for i in range(20):cadence.advance_movement(0.1)
+	check(absf(cadence.combat_clock-0.65)<0.0000001,"Combat cadence preserves time over repeated intervals")
+	var snapshot=cadence.s.duplicate(true);var before_clock=cadence.combat_clock
+	cadence.advance_movement(NAN);cadence.advance_movement(INF);cadence.advance_movement(-1.0);cadence.advance_movement(0.0)
+	check(cadence.s==snapshot and cadence.combat_clock==before_clock,"Invalid movement intervals leave the simulation unchanged")
 	sim._index_spatial();sim.spatial_active=true
 	var same=true
 	for resident in sim.s.agents:
@@ -65,7 +76,7 @@ func run():
 	sim.spatial_active=false;sim.step_people.clear()
 	check(sim.person(id)==a and Sim.new().person(1).is_empty(),"Outside steps, direct lookup and empty simulation remain safe")
 	sim.advance_movement(0.1)
-	check(sim.step_people.is_empty() and not sim.spatial_active,"Transient identity index is released after each movement step")
+	check(sim.step_people.is_empty() and sim.spatial.is_empty() and not sim.spatial_active,"Transient identity and spatial indexes are released after each movement step")
 	# Lookup-only microbenchmark. Index construction and the rest of the
 	# simulation are intentionally excluded; no timing threshold in CI.
 	var ids=[]
