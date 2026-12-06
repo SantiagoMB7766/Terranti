@@ -34,6 +34,27 @@ func run():
 	check(not sim.placement_error("fishing_camp",Vector2(-100,-100)).is_empty(),"An out-of-map fishing site is rejected without querying invalid navigation")
 	sim.s.era=0
 	check(Craft.water_access(sim,sim.home(1)).x>=0,"Each new player region has reachable water for fishing")
+	# A long barrier separates more than 24 nearby shore candidates
+	# from the only reachable water source.
+	var divided=fresh();divided.s.terrain.fill(0)
+	for y in range(divided.H):
+		divided.s.terrain[y*divided.W+12]=2
+		if y>0 and y<divided.H-1:divided.s.terrain[y*divided.W+10]=3
+	divided.s.terrain[22*divided.W+60]=3
+	divided._rebuild_nav()
+	var origin=Vector2(13.5,22.5)
+	var before_map=divided.s.duplicate(true)
+	var bank=Craft.water_access(divided,origin)
+	check(bank==Vector2(59.5,22.5) and not divided.nav.get_id_path(Vector2i(origin.floor()),Vector2i(bank.floor())).is_empty(),"Fishing finds distant reachable water behind many blocked candidates")
+	check(divided.water_access_cells.size()==divided.W*divided.H and divided.s==before_map,"Water access index is bounded and not serialized")
+	check(Craft.water_access(divided,Vector2(13.9,22.1))==bank,"Shore lookup is deterministic within a cell")
+	divided.s.terrain[22*divided.W+60]=0;divided._rebuild_nav()
+	check(divided.water_access_cells.is_empty() and Craft.water_access(divided,origin)==Vector2(-1,-1),"Navigation rebuild invalidates cached shore access in an isolated region")
+	divided.s.terrain[22*divided.W+12]=0;divided._rebuild_nav()
+	check(Craft.water_access(divided,origin)==Vector2(11.5,22.5),"Opening a passage makes formerly disconnected water reachable")
+	check(Craft.water_access(divided,Vector2(10.5,22.5))==Vector2(-1,-1),"Solid water cannot be used as a walking origin")
+	divided.s.terrain.fill(0);divided._rebuild_nav()
+	check(Craft.water_access(divided,origin)==Vector2(-1,-1),"A map without water terminates without an invalid route")
 	var a=worker(sim);var inventory=Craft.stock(sim,1)
 	var wood=float(sim.s.resources.wood);var flint=float(inventory.flint)
 	check(Craft.begin(sim,a,"flint_tools"),"Crafting begins with an eligible worker, supplies and a finished worksite")

@@ -41,6 +41,7 @@ var combat_clock = 0.0
 const COMBAT_INTERVAL=0.7
 const COMBAT_EPSILON=0.000000001
 var resource_cache = {}
+var water_access_cells=PackedInt32Array()
 var road_cells = {}
 var spatial = {}
 var step_people = {}
@@ -182,7 +183,7 @@ func _safe_spawn(pos: Vector2) -> Vector2:
 func _inside(x: int, y: int) -> bool: return x>=0 and y>=0 and x<W and y<H
 
 func _rebuild_nav():
-	resource_cache.clear()
+	resource_cache.clear();water_access_cells.clear()
 	nav.region = Rect2i(0,0,W,H)
 	nav.cell_size = Vector2.ONE
 	nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES

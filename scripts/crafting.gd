@@ -1,6 +1,7 @@
 extends RefCounted
 const Checks=preload("res://scripts/state_checks.gd")
 const Catalog=preload("res://scripts/history_catalog.gd")
+const CARDINAL=[Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]
 
 static func ensure(sim):
 	if not sim.s.has("crafting"):sim.s.crafting={"schema":1,"stocks":{},"jobs":{},"priority":{},"fish":{}}
@@ -161,23 +162,44 @@ static func options(sim,a: Dictionary) -> Array:
 		if target.x>=0:out.append({"task":"Pescar","value":80.0,"why":"Aprovecha el agua sin agotar sus reservas de peces.","pos":target})
 	return out
 
+# Multi-source breadth-first search: every walkable shore is a source.
+# The resulting table points to the nearest reachable shore in cardinal
+# steps. Cardinal connectivity is exact for no-corner-cutting diagonal A*.
+# Build once, lazily, after a navigation change; no persistent save data.
+static func _build_water_access(sim):
+	var width=int(sim.W);var height=int(sim.H);var size=width*height
+	var nearest=PackedInt32Array();nearest.resize(size);nearest.fill(-1)
+	var queue=PackedInt32Array();queue.resize(size)
+	var tail=0;var head=0
+	for y in range(height):
+		for x in range(width):
+			var cell=Vector2i(x,y)
+			if sim.nav.is_point_solid(cell):continue
+			for offset in CARDINAL:
+				var neighbor=cell+offset
+				if not sim._inside(neighbor.x,neighbor.y):continue
+				if int(sim.s.terrain[neighbor.y*width+neighbor.x])!=3:continue
+				var index=y*width+x
+				nearest[index]=index;queue[tail]=index;tail+=1
+				break
+	while head<tail:
+		var index=int(queue[head]);head+=1
+		var cell=Vector2i(index%width,int(index/width))
+		for offset in CARDINAL:
+			var neighbor=cell+offset
+			if not sim._inside(neighbor.x,neighbor.y):continue
+			var other=neighbor.y*width+neighbor.x
+			if nearest[other]>=0 or sim.nav.is_point_solid(neighbor):continue
+			nearest[other]=nearest[index];queue[tail]=other;tail+=1
+	sim.water_access_cells=nearest
+
 static func water_access(sim,origin: Vector2) -> Vector2:
 	if not sim.walkable(origin):return Vector2(-1,-1)
-	var key=Vector3i(int(origin.x),int(origin.y),30)
-	if sim.resource_cache.has(key):return sim.resource_cache[key]
-	var candidates=[]
-	for y in range(sim.H):
-		for x in range(sim.W):
-			if int(sim.s.terrain[y*sim.W+x])!=3:continue
-			for off in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]:
-				var p=Vector2(x+off.x+0.5,y+off.y+0.5)
-				if sim.walkable(p):candidates.append({"point":p,"distance":origin.distance_squared_to(p)})
-	candidates.sort_custom(func(a,b):return a.distance<b.distance)
-	var result=Vector2(-1,-1)
-	for candidate in candidates.slice(0,24):
-		if not sim.nav.get_id_path(Vector2i(origin.floor()),Vector2i(candidate.point.floor())).is_empty():result=candidate.point;break
-	sim.resource_cache[key]=result
-	return result
+	if sim.water_access_cells.is_empty():_build_water_access(sim)
+	var width=int(sim.W)
+	var index=int(sim.water_access_cells[int(origin.y)*width+int(origin.x)])
+	if index<0:return Vector2(-1,-1)
+	return Vector2(index%width+0.5,int(index/width)+0.5)
 
 static func month(sim):
 	for key in sim.s.crafting.jobs.keys():
