@@ -1053,5 +1053,9 @@
 	"Progenitor registrado: %s": "Recorded parent: %s",
 	"Descendientes directos: %s": "Children: %s",
 	"Hermanos registrados: %s": "Recorded siblings: %s",
-	"No hay parentescos registrados.": "No family links recorded."
+	"No hay parentescos registrados.": "No family links recorded.",
+	"Reducir retención del modelo local": "Reduce local model retention",
+	"Reduce el historial enviado y libera antes el modelo de la memoria. Puede aumentar la espera al volver a conversar.": "Send less history and release the model from memory sooner. Returning to a conversation may take longer.",
+	"Espera %.1f s · Motor %.1f s · Carga %.1f s · Contexto %.1f s · %.1f tokens/s": "Wait %.1f s · Engine %.1f s · Load %.1f s · Context %.1f s · %.1f tokens/s",
+	"Modelo preparado. Espera %.1f s · Motor %.1f s · Carga %.1f s · Contexto %.1f s · %.1f tokens/s": "Model ready. Wait %.1f s · Engine %.1f s · Load %.1f s · Context %.1f s · %.1f tokens/s"
 }

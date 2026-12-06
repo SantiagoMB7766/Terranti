@@ -25,7 +25,7 @@ class Handler(BaseHTTPRequestHandler):
   if model=='broken':body=b'not json'
   elif model=='wrong_type':body=b'{"message":{"content":123}}'
   elif model=='oversize':body=json.dumps({'message':{'content':'x'*300000}}).encode()
-  elif model in ('structured','qwen3:1.7b'):body=json.dumps({'message':{'content':json.dumps({'reply':'I can walk with you.','intent':'neutral','action':{'type':'follow','job':''}})},'done_reason':'stop','total_duration':3000000000,'load_duration':1000000000,'eval_duration':1000000000,'eval_count':50}).encode()
+  elif model in ('structured','qwen3:1.7b'):body=json.dumps({'message':{'content':json.dumps({'reply':'I can walk with you.','intent':'neutral','action':{'type':'follow','job':''}})},'done_reason':'stop','total_duration':3000000000,'load_duration':1000000000,'eval_duration':1000000000,'eval_count':50,'prompt_eval_count':20,'prompt_eval_duration':250000000}).encode()
   else:body=json.dumps({'message':{'content':'Estoy preparando mi jornada, Aren.'}}).encode()
   try:
    self.send_response(status);self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
@@ -35,8 +35,10 @@ try:
  base=Path(__file__).resolve().parents[1]
  result=subprocess.run([args.godot,'--headless','--path',str(base),'--script','res://tests/test_local_model.gd','--','--mock-port='+str(server.server_port)],capture_output=True,text=True,timeout=45)
  output=result.stdout+result.stderr;print(output,end='')
- valid=all(v.get('stream') is False and len(v.get('messages',[]))<=7 and v.get('keep_alive')=='10m' and v.get('options',{}).get('num_ctx')==2048 and v.get('options',{}).get('num_predict')==144 and v['messages'][0]['role']=='system' for v in received)
+ valid=all(v.get('stream') is False and len(v.get('messages',[]))<=7 and v.get('keep_alive') in ('10m','1m') and v.get('options',{}).get('num_ctx')==2048 and v.get('options',{}).get('num_predict')==144 and v['messages'][0]['role']=='system' for v in received)
  valid=valid and any(v.get('format',{}).get('type')=='object' for v in received)
+ valid=valid and any(v.get('keep_alive')=='1m' and len(v.get('messages',[]))==4 and v.get('model')=='structured' for v in received)
+ valid=valid and all(len(v.get('messages',[]))<=4 for v in received if v.get('keep_alive')=='1m')
  valid=valid and any(v.get('model')=='redirect' for v in received) and not redirect_hits
  valid=valid and any(v.get('model')=='qwen3:1.7b' and v.get('think') is False for v in received)
  print(('PASS: ' if valid else 'FAIL: ')+'Requests include bounded character context, retention and Qwen3 thinking settings')

@@ -1,7 +1,7 @@
 extends RefCounted
 
 const PATH="user://preferences.cfg"
-var values={"eco":false,"large_text":false,"touch_controls":false,"reduced_motion":false,"auto_pause":true,"fullscreen":false,"local_model":"","language":"es","advanced":false}
+var values={"eco":false,"large_text":false,"touch_controls":false,"reduced_motion":false,"auto_pause":true,"fullscreen":false,"local_model":"","local_low_memory":false,"language":"es","advanced":false}
 
 func load_settings():
 	var config=ConfigFile.new()
