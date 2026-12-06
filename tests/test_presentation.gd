@@ -128,6 +128,7 @@ func run():
 			var before_economy=visit.host(app.sim).duplicate(true)
 			app._foreign_economy();await settle();app.Language.refresh(app)
 			check(("NEXT DAY FORECAST" if locale=="en" else "PREVISIÓN DEL PRÓXIMO DÍA") in texts(app.modal),"Foreign economic forecast is accessible and translated")
+			check(("%s: %d" % ["Population" if locale=="en" else "Población",int(visit.host(app.sim).population)]) in texts(app.modal),"Foreign economy population is translated")
 			check(visit.host(app.sim)==before_economy,"Opening the forecast does not change stocks or census")
 			await capture("foreign_economy_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
 			app._modal_back();await settle()

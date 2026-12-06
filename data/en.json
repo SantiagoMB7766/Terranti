@@ -1072,5 +1072,6 @@
 	"Reservas previstas": "Projected stores",
 	"El clan prioriza la comida por escasez.": "The clan prioritizes food due to scarcity.",
 	"La guerra reduce la producción.": "War reduces production.",
-	"Estimación antes de comercio, tributos, gastos de guerra y cambios de población.": "Estimate before trade, tribute, war costs and population changes."
+	"Estimación antes de comercio, tributos, gastos de guerra y cambios de población.": "Estimate before trade, tribute, war costs and population changes.",
+	"Población: %d": "Population: %d"
 }
