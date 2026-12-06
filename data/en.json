@@ -1043,5 +1043,11 @@
   "amable": "kind",
   "ambicioso": "ambitious",
   "paciente": "patient",
-  "Niño": "Child"
+  "Niño": "Child",
+	"Trueque · los precios dependen de las reservas del clan.": "Barter · prices depend on the clan's reserves.",
+	"Cambiar %d alimentos por 3 maderas": "Exchange %d food for 3 wood",
+	"Cambiar %d maderas por 3 alimentos": "Exchange %d wood for 3 food",
+	"No queda espacio para este intercambio en la mochila.": "Not enough room in your pack for this exchange.",
+	"El precio ha cambiado. Consulta la nueva oferta.": "The price has changed. Check the new offer.",
+	"Intercambio realizado: entregas %d unidades y recibes %d.": "Exchange completed: you give %d units and receive %d."
 }
