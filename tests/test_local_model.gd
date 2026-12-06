@@ -1,0 +1,51 @@
+extends SceneTree
+const Narrator=preload("res://scripts/local_narrator.gd")
+var checks=0
+var failures=0
+var port=0
+func _initialize():call_deferred("run")
+func check(value: bool,label: String):
+ checks+=1
+ if value:print("PASS: "+label)
+ else:failures+=1;printerr("FAIL: "+label)
+func run():
+ for arg in OS.get_cmdline_user_args():
+  if arg.begins_with("--mock-port="):port=int(arg.trim_prefix("--mock-port="))
+ if port==0:print("SKIP: Run tests/verify_local_model.py for the localhost protocol test");quit();return
+ var request=Narrator.new();root.add_child(request);request.port=port
+ var history=[]
+ for i in range(30):history.append({"who":"player" if i%2==0 else "npc","text":"Hola "+str(i)})
+ var result=await request._content("good","Iris es recolectora y no ha entregado recursos.",history)
+ check(result=="Estoy preparando mi jornada, Aren.","A local model response is decoded")
+ result=await request._content("","context",history)
+ check(result.is_empty(),"An empty model skips the HTTP request")
+ result=await request._content("broken","context",history)
+ check(result.is_empty(),"Malformed local JSON returns control to basic dialogue")
+ result=await request._content("wrong_type","context",history)
+ check(result.is_empty(),"An invalid message shape is rejected")
+ result=await request._content("failure","context",history)
+ check(result.is_empty(),"An unavailable model returns a safe empty response")
+ result=await request._content("oversize","context",history)
+ check(result.is_empty(),"Model output has a bounded body size")
+ result=await request._content("redirect","private context",history)
+ check(result.is_empty(),"Redirected requests are rejected without forwarding context")
+ var models=await request.models()
+ check(models==["local-test"],"Installed local models can be discovered")
+ var action=await request.converse("structured",{"name":"Iris","job":"Recolector"},history)
+ check(action.get("action",{}).get("type")=="follow","Structured language output proposes a validated game action")
+ action=await request.converse("good",{},history)
+ check(action.is_empty(),"Plain prose cannot masquerade as a valid game action")
+ var payload=Narrator.build_payload("qwen3:1.7b","context",history,Narrator.SCHEMA)
+ check(payload.messages.size()==7 and payload.messages.back().content=="Hola 29","Recent history is bounded and retains the latest message")
+ check(payload.think==false and payload.keep_alive=="10m" and payload.options.num_ctx==2048 and payload.options.num_predict==144,"A Qwen3 chat uses the faster local settings")
+ var prepared=await request.prepare("qwen3:1.7b")
+ check(prepared and request.metrics.get("eval_count",0)==50 and request.response_timeout==20.0,"Preparation uses real structured generation, reports timing and restores normal timeout")
+ create_timer(0.05).timeout.connect(request.abort)
+ result=await request._content("timeout","context",history)
+ check(result.is_empty() and request.last_error=="Petición cancelada." and not request.waiting,"Cancelling a pending request resolves the coroutine without a reply")
+ result=await request._content("good","context",history)
+ check(result=="Estoy preparando mi jornada, Aren.","A cancelled request does not prevent the next conversation")
+ request.response_timeout=0.1
+ result=await request._content("timeout","context",history)
+ check(result.is_empty() and "límite" in request.last_error,"A slow local service times out with a useful diagnostic")
+ print("TERRANTI_LOCAL_MODEL_DONE checks=%d failures=%d" % [checks,failures]);quit(0 if failures==0 else 1)
