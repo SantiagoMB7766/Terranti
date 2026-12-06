@@ -1,21 +1,67 @@
-# Godot imports and exports
+# Godot 4: local caches and generated imports
 .godot/
-build/
-export/
-exports/
-# Local development and test state
-__pycache__/
-*.pyc
+.import/
+.mono/
+mono_crash.*.json
+
+# Build outputs, packages and diagnostics
+/build/
+/export/
+/exports/
+/dist/
+/REVISION_*/
+*.pck
+*.exe
+*.apk
+*.aab
+*.ipa
+*.dmg
+*.app/
+*.zip
 *.log
+*.tmp
+*.bak
+
+# Player data and local model files
+/saves/
+/preferences.cfg
+/GenesisLinajes/
+/user_data/
+*.gguf
+*.safetensors
+
+# Credentials and machine-specific export settings
 .env
 .env.*
 !.env.example
-*.p12
-*.pfx
+export_credentials.cfg
 *.keystore
 *.jks
-*.key
+*.p12
+*.pfx
 *.pem
-saves/
-preferences.cfg
-export_credentials.cfg
+*.key
+*.mobileprovision
+
+# Python tooling and local test output
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+/htmlcov/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp
+*~
+
+# Keep project.godot, export_presets.cfg (without secrets), *.uid,
+# *.import sidecars, source assets, licenses and tests/fixtures tracked.
