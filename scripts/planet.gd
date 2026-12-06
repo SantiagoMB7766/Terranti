@@ -56,9 +56,9 @@ static func ensure(sim):
 	for i in range(regions[origin].clans.size()):regions[origin].clans[i].population=sim._population_of(i+1);regions[origin].clans[i].era=sim.era_for(i+1)
 
 static func valid(v) -> bool:
-	if not v is Dictionary or v.get("schema",0)!=1 or not v.get("regions") is Dictionary or not v.get("missions") is Array or not v.get("chronicle") is Array:return false
-	if not country(str(v.get("origin",""))).size() or v.regions.size()!=countries().size() or v.missions.size()>6 or v.chronicle.size()>40:return false
-	if not Checks.number(v.get("last_day")) or v.last_day<0:return false
+	if not v is Dictionary or not Checks.integer(v.get("schema")) or v.schema!=1 or not v.get("regions") is Dictionary or not v.get("missions") is Array or not v.get("chronicle") is Array:return false
+	if not v.get("origin") is String or country(v.origin).is_empty() or v.regions.size()!=countries().size() or v.missions.size()>6 or v.chronicle.size()>40:return false
+	if not Checks.integer(v.get("last_day")) or v.last_day<0:return false
 	for c in countries():
 		if not v.regions.has(c.id):return false
 		var r=v.regions[c.id]
@@ -68,17 +68,19 @@ static func valid(v) -> bool:
 			for k in ["population","era","knowledge","food","attitude","fort","temper","war"]:
 				var n=clan.get(k)
 				if not Checks.number(n):return false
+			for k in ["population","era","fort","war"]:
+				if not Checks.integer(clan[k]):return false
 			if clan.has("settlement") and (c.id==v.origin or not r.known or not Settlement.valid(clan.settlement,clan.population,v.last_day)):return false
 			if clan.has("wood") and (not Checks.number(clan.wood) or clan.wood<0 or clan.wood>1000):return false
-			if clan.population<0 or clan.population>250 or clan.era<0 or clan.era>9 or clan.era!=floorf(clan.era) or clan.fort<0 or clan.fort>5 or clan.food<0 or clan.food>1000 or clan.knowledge<0 or clan.knowledge>1e9 or absf(clan.attitude)>100 or clan.temper<0 or clan.temper>1 or clan.war< -1 or clan.war>2:return false
+			if clan.population<0 or clan.population>250 or clan.era<0 or clan.era>9 or clan.fort<0 or clan.fort>5 or clan.food<0 or clan.food>1000 or clan.knowledge<0 or clan.knowledge>1e9 or absf(clan.attitude)>100 or clan.temper<0 or clan.temper>1 or clan.war< -1 or clan.war>2:return false
 	for m in v.missions:
-		if not m is Dictionary or not v.regions.has(str(m.get("target",""))) or m.get("kind","") not in MISSION_NAMES or not m.get("people") is Array or m.people.is_empty() or m.people.size()>20:return false
+		if not m is Dictionary or not m.get("target") is String or not v.regions.has(m.target) or m.get("kind","") not in MISSION_NAMES or not m.get("people") is Array or m.people.is_empty() or m.people.size()>20:return false
 		if str(m.target)=="ATA" or str(m.target)==str(v.origin):return false
 		if not Checks.number(m.get("remaining")) or m.remaining<0 or m.remaining>Clock.LEGACY_MONTH_SECONDS*120:return false
-		if not (m.get("clan") is int or m.get("clan") is float) or m.clan<0 or m.clan>2 or m.clan!=floorf(m.clan):return false
+		if not Checks.integer(m.get("clan")) or m.clan<0 or m.clan>2:return false
 		if not Checks.number(m.get("supplies")) or m.supplies<0 or m.supplies>1000000:return false
 		for id in m.people:
-			if not (id is int or id is float) or id<1 or id!=floorf(id):return false
+			if not Checks.integer(id) or id<1:return false
 	for row in v.chronicle:
 		if not row is String or row.length()>400:return false
 	return true

@@ -55,7 +55,7 @@ static func legacy_technologies(old: int) -> Array:
 	return values
 
 static func schema(value) -> int:
-	return int(value.get("schema",0)) if value is Dictionary and Checks.number(value.get("schema",0)) else -1
+	return int(value.get("schema",0)) if value is Dictionary and Checks.integer(value.get("schema",0)) else -1
 static func max_era(raw) -> int:return ERAS.size()-1 if schema(raw.get("civilization",{}))==2 else 12
 static func tech_valid(values) -> bool:
 	if not values is Array or values.size()>Catalog.TECHS.size():return false
