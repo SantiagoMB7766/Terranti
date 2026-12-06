@@ -36,13 +36,39 @@ static func _replace(source: String, destination: String) -> bool:
 	if FileAccess.file_exists(destination) and DirAccess.remove_absolute(full)!=OK:return false
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(source),full)==OK
 
+# Publish only a previously validated temporary file. Keep the current
+# primary and its predecessor when possible, even after interrupted writes.
+static func _publish_temp(simulation,path: String,full: String,live_valid: bool) -> bool:
+	if live_valid:
+		if _valid_file(simulation,path+".bak"):
+			if DirAccess.copy_absolute(full+".bak",full+".bak2.tmp")!=OK or not _valid_file(simulation,path+".bak2.tmp") or not _replace(path+".bak2.tmp",path+".bak2"):
+				last_error="No se pudo conservar la segunda copia.";return false
+		if DirAccess.copy_absolute(full,full+".bak.tmp")!=OK or not _valid_file(simulation,path+".bak.tmp") or not _replace(path+".bak.tmp",path+".bak"):
+			last_error="No se pudo conservar la copia anterior.";return false
+	if not _replace(path+".tmp",path):
+		last_error="No se pudo publicar el guardado. El archivo temporal y las copias siguen disponibles.";return false
+	return true
+
 static func save_state(simulation, path: String = PATH) -> bool:
 	last_error=""
 	if simulation.s.is_empty() or not simulation.validate(simulation.s):last_error="La partida no superó la validación.";return false
 	var full=ProjectSettings.globalize_path(path)
 	if DirAccess.make_dir_recursive_absolute(full.get_base_dir())!=OK:last_error="No se pudo crear la carpeta de guardados.";return false
-	# If the sole good save is a temporary file from an interruption, preserve it before writing another.
-	if not _valid_file(simulation,path) and not _valid_file(simulation,path+".bak") and not _valid_file(simulation,path+".bak2"):
+	# A newer valid interrupted write must become the previous save, not
+	# be overwritten by the next write. Avoid rereading the primary during
+	# normal publication and release parsed snapshots before serialization.
+	var live=_read_json(path)
+	var live_valid=simulation.validate(live)
+	var live_time=float(live.get("saved_at",0)) if live_valid else 0.0
+	live=null
+	var temporary=_read_json(path+".tmp")
+	var recover=simulation.validate(temporary) and (not live_valid or float(temporary.get("saved_at",0))>live_time)
+	temporary=null
+	if recover:
+		if not _publish_temp(simulation,path,full,live_valid):return false
+		live_valid=true
+	# If the sole good save is a backup temporary, preserve it before writing another.
+	if not live_valid and not _valid_file(simulation,path+".bak") and not _valid_file(simulation,path+".bak2"):
 		for suffix in [".tmp",".bak.tmp",".bak2.tmp"]:
 			if _valid_file(simulation,path+suffix):
 				if DirAccess.copy_absolute(full+suffix,full+".bak2")!=OK or not _valid_file(simulation,path+".bak2"):
@@ -58,15 +84,7 @@ static func save_state(simulation, path: String = PATH) -> bool:
 	var write_error=file.get_error()
 	file.close()
 	if write_error!=OK or not _valid_file(simulation,path+".tmp"):last_error="No se pudo verificar el guardado temporal.";return false
-	if _valid_file(simulation,path):
-		if _valid_file(simulation,path+".bak"):
-			if DirAccess.copy_absolute(full+".bak",full+".bak2.tmp")!=OK or not _valid_file(simulation,path+".bak2.tmp") or not _replace(path+".bak2.tmp",path+".bak2"):
-				last_error="No se pudo conservar la segunda copia.";return false
-		if DirAccess.copy_absolute(full,full+".bak.tmp")!=OK or not _valid_file(simulation,path+".bak.tmp") or not _replace(path+".bak.tmp",path+".bak"):
-			last_error="No se pudo conservar la copia anterior.";return false
-	if not _replace(path+".tmp",path):
-		last_error="No se pudo publicar el guardado. El archivo temporal y las copias siguen disponibles.";return false
-	return true
+	return _publish_temp(simulation,path,full,live_valid)
 
 # Inspect the live file and an interrupted write first. Backups are only
 # consulted when neither is usable. Equal timestamps preserve priority order.

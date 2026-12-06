@@ -34,6 +34,19 @@ func run():
 	check(Save.load_slot(restored,1,directory) and restored.s.get("clan","")=="Second backup","Secondary autosave backup alone is recoverable")
 	check(not Save.load_file(restored,auto+".bak") and restored.s.get("clan","")=="Second backup","Explicit invalid backup does not replace the active story")
 	check(Save.delete_slot(1,directory),"Fixtures cleaned without touching player saves")
+	# A complete interrupted write is the most recent prior story.
+	data.saved_at=100;data.clan="Older primary";write(manual,data)
+	data.saved_at=300;data.clan="Recovered latest";write(manual+".tmp",data)
+	check(Save.load_state(restored,manual) and restored.s.clan=="Recovered latest","Interrupted primary is loaded before the next write")
+	restored.s.clan="New primary"
+	check(Save.save_state(restored,manual),"Next save safely promotes the interrupted predecessor")
+	check(Save.file_summary(sim,manual+".bak").get("clan","")=="Recovered latest","Latest interrupted story becomes first backup")
+	check(Save.file_summary(sim,manual+".bak2").get("clan","")=="Older primary","Older primary remains as second backup")
+	check(Save.delete_slot(1,directory),"Recovery fixtures cleaned")
+	# A valid temporary without a primary must survive as a backup too.
+	data.saved_at=400;data.clan="Only temporary";write(manual+".tmp",data)
+	check(Save.save_state(sim,manual) and Save.file_summary(sim,manual+".bak").get("clan","")=="Only temporary","Sole interrupted story survives the next save")
+	check(Save.delete_slot(1,directory),"Final recovery fixtures cleaned")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(directory))
 	var first=Planet.route(sim,"PRT");var key=sim.planet_network_key
 	check(not first.is_empty() and not key.is_empty(),"Route cache initialized")

@@ -8,6 +8,8 @@ const LEGACY_MONTH_SECONDS=30.0*86400.0/168.0
 const SPEEDS=[0.5,1.0,2.0,4.0,8.0]
 const DAY_SECONDS=86400.0/RATE
 const MONTH_SECONDS=30.0*DAY_SECONDS
+# Only compensate floating point accumulation, not entire simulation steps.
+const BOUNDARY_EPSILON=0.000000001
 
 static func ensure(sim):
 	if not sim.s.has("calendar"):
@@ -24,22 +26,28 @@ static func valid(v) -> bool:
 
 static func day(sim) -> int:
 	ensure(sim)
-	return int(sim.s.month)*30+floori((float(sim.s.calendar.seconds)+0.000001)/DAY_SECONDS)
+	return int(sim.s.month)*30+floori(float(sim.s.calendar.seconds)/DAY_SECONDS)
 
 static func advance(sim,seconds: float):
+	if not is_finite(seconds) or seconds<=0.0:return
 	ensure(sim)
-	var remaining=maxf(0,seconds)
+	var remaining=seconds
 	while remaining>0 and not bool(sim.s.get("game_over",false)):
 		var before=day(sim)
-		var next_boundary=(floorf((float(sim.s.calendar.seconds)+0.000001)/DAY_SECONDS)+1)*DAY_SECONDS
-		var chunk=minf(remaining,maxf(0.000001,next_boundary-float(sim.s.calendar.seconds)))
+		var current=float(sim.s.calendar.seconds)
+		var next_boundary=(floorf(current/DAY_SECONDS)+1)*DAY_SECONDS
+		var chunk=minf(remaining,next_boundary-current)
 		if sim.Districts.Visit.active(sim) and not sim.Districts.Visit.arrived(sim) and sim.player().health>0:
 			chunk=minf(chunk,float(sim.Districts.Visit.state(sim).remaining))
-		sim.s.calendar.seconds+=chunk;remaining-=chunk
+		var next_time=current+chunk
+		# Snap the clock and its day test to the same boundary. Never wrap
+		# the month before the final daily tick has been dispatched.
+		if absf(next_time-next_boundary)<=BOUNDARY_EPSILON:next_time=next_boundary
+		sim.s.calendar.seconds=next_time;remaining-=chunk
 		sim.Planet.tick(sim,chunk)
 		if day(sim)>before:sim.day_tick()
 		sim.Districts.Visit.tick(sim,chunk)
-		if float(sim.s.calendar.seconds)>=MONTH_SECONDS-0.00001:
+		if float(sim.s.calendar.seconds)>=MONTH_SECONDS:
 			sim.s.calendar.seconds=0.0;sim.month()
 	sim.s.month_progress=float(sim.s.calendar.seconds)/MONTH_SECONDS*20.0
 
