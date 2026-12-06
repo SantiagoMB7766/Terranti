@@ -21,6 +21,11 @@ var low_memory=false
 var last_error=""
 var metrics={}
 var waiting=false
+var stream_client: HTTPClient
+var stream_cancelled=false
+const STREAM_POLL_SECONDS=0.02
+const STREAM_MAX_BYTES=262144
+const STREAM_MAX_CONTENT=8000
 
 func _ready():
 	use_threads=true
@@ -35,6 +40,10 @@ func _on_response(result: int, code: int, headers: PackedStringArray, body: Pack
 
 func abort():
 	if not waiting:return
+	if stream_client!=null:
+		stream_cancelled=true
+		stream_client.close()
+		return
 	waiting=false
 	cancel_request()
 	exchange_finished.emit([-1,0,PackedStringArray(),PackedByteArray()])
@@ -55,6 +64,81 @@ func _exchange(path: String, payload: Dictionary, seconds: float, method: HTTPCl
 	var parser=JSON.new()
 	if parser.parse(response[3].get_string_from_utf8())!=OK or not parser.data is Dictionary:last_error="Ollama devolvió datos no válidos.";return {}
 	return parser.data
+
+# HTTPClient is polled only during active generation, on a short timer.
+# The connection is loopback-only and no redirect is ever followed.
+func _stream_exchange(payload: Dictionary,seconds: float,started: int) -> Dictionary:
+	if waiting:last_error="Hay una petición local en curso.";return {}
+	waiting=true;stream_cancelled=false
+	stream_client=HTTPClient.new()
+	stream_client.blocking_mode_enabled=false
+	stream_client.read_chunk_size=8192
+	var result=await _read_stream(payload,seconds,started)
+	stream_client.close();stream_client=null;waiting=false
+	return result
+
+func _read_stream(payload: Dictionary,seconds: float,started: int) -> Dictionary:
+	var client=stream_client
+	if client.connect_to_host("127.0.0.1",port)!=OK:
+		last_error="No se pudo iniciar la conexión con Ollama.";return {}
+	var deadline=started+int(seconds*1000000.0)
+	var sent=false;var headers_read=false;var received=0
+	var pending=PackedByteArray()
+	var content=""
+	var parser=JSON.new()
+	while not stream_cancelled and Time.get_ticks_usec()<deadline:
+		var error=client.poll()
+		var status=client.get_status()
+		if error!=OK:
+			last_error="No se pudo conectar con Ollama (error %d)." % error;return {}
+		if not sent and status==HTTPClient.STATUS_CONNECTED:
+			if client.request(HTTPClient.METHOD_POST,"/api/chat",["Content-Type: application/json","Accept: application/x-ndjson","Connection: close"],JSON.stringify(payload))!=OK:
+				last_error="No se pudo iniciar la conexión con Ollama.";return {}
+			sent=true
+		elif sent:
+			if not headers_read and client.has_response():
+				var code=client.get_response_code()
+				if code!=200:
+					last_error="Ollama devolvió HTTP %d. Comprueba el modelo seleccionado." % code;return {}
+				headers_read=true
+			if headers_read and status==HTTPClient.STATUS_BODY:
+				var chunk=client.read_response_body_chunk()
+				received+=chunk.size()
+				if received>STREAM_MAX_BYTES:
+					last_error="Ollama devolvió datos no válidos.";return {}
+				pending.append_array(chunk)
+				var newline=pending.find(10)
+				while newline>=0:
+					var line=pending.slice(0,newline).get_string_from_utf8().strip_edges()
+					pending=pending.slice(newline+1)
+					if not line.is_empty():
+						if parser.parse(line)!=OK or not parser.data is Dictionary:
+							last_error="Ollama devolvió datos no válidos.";return {}
+						var row=parser.data
+						if row.has("error") or not row.get("done") is bool or not row.get("message") is Dictionary or not row.message.get("content") is String:
+							last_error="El modelo no devolvió una respuesta válida. Prueba otro modelo.";return {}
+						var part=str(row.message.content)
+						if not part.is_empty():
+							if not metrics.has("first_content_duration"):
+								metrics["first_content_duration"]=float(Time.get_ticks_usec()-started)*1000.0
+							content+=part
+							if content.length()>STREAM_MAX_CONTENT:
+								last_error="La respuesta del modelo alcanzó el límite de longitud.";return {}
+						if row.done:
+							row.message.content=content
+							return row
+					newline=pending.find(10)
+			elif headers_read and status in [HTTPClient.STATUS_CONNECTED,HTTPClient.STATUS_DISCONNECTED]:
+				last_error="El modelo no devolvió una respuesta válida. Prueba otro modelo.";return {}
+		if status in [HTTPClient.STATUS_CANT_RESOLVE,HTTPClient.STATUS_CANT_CONNECT,HTTPClient.STATUS_CONNECTION_ERROR,HTTPClient.STATUS_TLS_HANDSHAKE_ERROR,HTTPClient.STATUS_DISCONNECTED]:
+			last_error="No se pudo conectar con Ollama (error %d)." % status;return {}
+		await get_tree().create_timer(STREAM_POLL_SECONDS,true,false,true).timeout
+	last_error="Petición cancelada." if stream_cancelled else "Ollama superó el límite de %d s. Prueba un modelo más pequeño o prepáralo en Ajustes." % int(seconds)
+	return {}
+
+func generation_status(elapsed: int) -> String:
+	if metrics.has("first_content_duration"):return "Recibiendo respuesta del modelo… %d s" % elapsed
+	return "Esperando al modelo local… %d s" % elapsed
 
 static func build_payload(model: String,system: String,history: Array,format_value={},compact: bool=false) -> Dictionary:
 	var messages=[{"role":"system","content":system}]
@@ -93,11 +177,16 @@ static func trim_history(messages: Array,budget: int):
 		var retained=messages.slice(start)
 		messages.resize(1);messages.append_array(retained)
 
-func _content(model: String,system: String,history: Array,format_value={}) -> String:
+func _content(model: String,system: String,history: Array,format_value={},progressive: bool=false) -> String:
+	if waiting:return ""
 	last_error="";metrics={}
 	if model.strip_edges().is_empty():last_error="Selecciona un modelo en Ajustes.";return ""
 	var started=Time.get_ticks_usec()
-	var value=await _exchange("/api/chat",build_payload(model,system,history,format_value,low_memory),response_timeout)
+	var payload=build_payload(model,system,history,format_value,low_memory)
+	payload.stream=progressive
+	var value={}
+	if progressive:value=await _stream_exchange(payload,response_timeout,started)
+	else:value=await _exchange("/api/chat",payload,response_timeout)
 	metrics["wall_duration"]=float(Time.get_ticks_usec()-started)*1000.0
 	if value.is_empty():return ""
 	for key in ["total_duration","load_duration","prompt_eval_duration","prompt_eval_count","eval_duration","eval_count"]:
@@ -124,7 +213,10 @@ func timing_text() -> String:
 	var rate=float(metrics.get("eval_count",0))/generation if generation>0 else 0.0
 	var wall=float(metrics.get("wall_duration",0))/1e9
 	var prompt=float(metrics.get("prompt_eval_duration",0))/1e9
-	return "Espera %.1f s · Motor %.1f s · Carga %.1f s · Contexto %.1f s · %.1f tokens/s" % [wall,elapsed,loading,prompt,rate]
+	var result="Espera %.1f s · Motor %.1f s · Carga %.1f s · Contexto %.1f s · %.1f tokens/s" % [wall,elapsed,loading,prompt,rate]
+	if metrics.has("first_content_duration"):
+		result+=" · Primer fragmento %.1f s" % (float(metrics.first_content_duration)/1e9)
+	return result
 
 static func decode(content: String) -> Dictionary:
 	var parser=JSON.new()
@@ -139,7 +231,7 @@ static func decode(content: String) -> Dictionary:
 
 func converse(model: String,context: Dictionary,history: Array) -> Dictionary:
 	var instructions="You are a Terranti villager. Reply in "+("English" if Language.locale=="en" else "Spanish")+", in character, in 1–2 brief sentences (max 30 words). Discuss any topic naturally. Use the facts. Infer intent; greetings and questions use neutral. Propose one action only if requested. Use follow for a short walk, join_party or leave_party for expeditions, ask_favor when asked what help you need. Never claim an action happened; game outcomes in history are authoritative. Use none if just chatting. Job only for work: food, wood, stone, hunt, fish, build, research; otherwise empty. Do not invent facts. Facts: "+JSON.stringify(context)
-	var raw=await _content(model,instructions,history,SCHEMA)
+	var raw=await _content(model,instructions,history,SCHEMA,true)
 	var decoded=decode(raw)
 	if decoded.is_empty() and last_error.is_empty():last_error="El modelo no devolvió una respuesta válida. Prueba otro modelo."
 	return decoded
@@ -147,7 +239,7 @@ func converse(model: String,context: Dictionary,history: Array) -> Dictionary:
 func converse_foreign(model: String,context: Dictionary,history: Array) -> String:
 	var instructions="You are a resident of a foreign settlement in Terranti. Reply in "+("English" if Language.locale=="en" else "Spanish")+", in character, at most 30 words. Discuss topics naturally using the facts. Your occupation is background, not an executable order. A parent marked parent_present=false is no longer in the census; do not assume why. Do not promise trades, resources, travel, violence, treaties or other game actions. You cannot execute actions. Facts: "+JSON.stringify(context)
 	var schema={"type":"object","additionalProperties":false,"required":["reply"],"properties":{"reply":{"type":"string"}}}
-	var raw=await _content(model,instructions,history,schema)
+	var raw=await _content(model,instructions,history,schema,true)
 	var parser=JSON.new()
 	var value=parser.data if not raw.is_empty() and parser.parse(raw)==OK else null
 	if value is Dictionary and value.size()==1 and value.get("reply") is String and not value.reply.strip_edges().is_empty() and value.reply.length()<=300:return value.reply.strip_edges()

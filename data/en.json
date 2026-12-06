@@ -1061,6 +1061,8 @@
 	"Progenitor que ya no reside aquí: %s": "Recorded parent no longer living here: %s",
 	"%d años · %s": "Age %d · %s",
 	"Cerrar conversación": "Close conversation",
+	"Recibiendo respuesta del modelo… %d s": "Receiving model response… %d s",
+	"Primer fragmento %.1f s": "First fragment %.1f s",
 	"Economía del clan": "Clan economy",
 	"Previsión del próximo día": "Next day forecast",
 	"Alimentos producidos: %.1f": "Food produced: %.1f",
