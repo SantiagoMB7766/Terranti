@@ -244,6 +244,10 @@ func run():
 			check(face is TextureRect and face.texture!=null,"Foreign dialogue has the same resident identity header")
 			check(button_with_source(app.modal,"Cerrar conversación")!=null,"Closing conversation is distinct from returning to resident card")
 			var profile=app.ForeignDialogue.profile(app.sim,id)
+			var lean_profile=app.ForeignDialogue.profile(app.sim,id,false,false)
+			check(lean_profile.family.is_empty() and not profile.family.is_empty(),"Unrelated native dialogue can omit genealogy")
+			var without_family=profile.duplicate();without_family.erase("family");lean_profile.erase("family")
+			check(lean_profile==without_family,"Lean profiles preserve all non-family context")
 			var age_line="%d años · %s" % [int(profile.age),profile.clan]
 			check(age_line in texts(app.modal) if locale=="es" else app.Language.text(age_line) in texts(app.modal) and app.Language.text(age_line)!=age_line,"Foreign resident age is translated with original clan name")
 			var foreign_input=app.modal.find_child("ChatInput",true,false)
