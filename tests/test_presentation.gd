@@ -131,7 +131,11 @@ func run():
 				var choice=button_with_source(app.modal,source)
 				var expected=("%d days at destination · %d rations" if locale=="en" else "%d días de estancia · %d raciones") % [days,int(plan.food)]
 				if choice==null or choice.text!=expected:choices=false
-			check(choices and app.sim.s==prior_budget,"All three provision choices are translated and read-only")
+			check(choices,"All three provision choices are translated "+locale+str(dimensions))
+			check(app.sim.s==prior_budget,"Opening the provision planner is read-only")
+			if locale=="en":
+				check(app.Language.text("8 días de estancia · 20 raciones")=="8 days at destination · 20 rations","Specific numeric template wins over generic string template")
+				check(app.Language.text("Aren · 20 raciones")=="Aren · 20 rations","Generic template still translates unknown names")
 			check(app.modal.size.x<=dimensions.x and app.modal.size.y<=dimensions.y,"Expedition planner fits the viewport")
 			await capture("expedition_plan_%s_%dx%d" % [locale,dimensions.x,dimensions.y]);app._close_dialog()
 			var departed=visit.depart(app.sim,"PRT",0)
