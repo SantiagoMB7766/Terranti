@@ -4,7 +4,7 @@
 
 Videojuego individual de estrategia, supervivencia y simulación de civilizaciones. Empiezas como fundador de un clan; puedes gobernar, formar una familia, recorrer el mundo y continuar con tus descendientes o vivir como ciudadano. El objetivo es una campaña desde la Prehistoria hasta la Edad Contemporánea, con decisiones y consecuencias persistentes.
 
-Objetivo comercial: PC y móvil, compra única de 1,99 €. No se ha publicado todavía.
+Objetivo comercial: 0,99 € en Steam y gratuito en App Store y Google Play. La publicidad móvil queda por decidir; no se integra ningún SDK publicitario ni se contratan servicios de pago. No se ha publicado todavía.
 
 ## Empezar
 
@@ -239,7 +239,9 @@ Para comprobar sin motor: `python3 tools/verify.py --static-only`. Para capturas
 
 **Rediseño de interfaz:** PR #53 integrado, CI 47835227769 correcto: portada de atlas sobria, botones y paneles renovados, cuatro accesos flotantes, menú de pausa y ajustes de IA separados. Se retiran controles ocultos y variables sin uso; se comparten estilos primarios y del dock. Se inspeccionaron las capturas en escritorio y formato vertical. PR #55 integrado, CI 47836242294 correcto: configuración de IA al comienzo de Ajustes, menú de pausa y de IA de altura adaptable, sin encabezado vacío de exploración. La elección de salida usa BFS acotada y una ruta A* final en vez de hasta 64 consultas A*, minimizando pasos cardinales de selección, no garantizando el óptimo ponderado. 470 comprobaciones de presentación, 126 capturas. PR #56 integrado, CI 47836637552 correcto: consulta directa de costes, distancias cuadradas, salidas tempranas en comprobación de recursos y bonificaciones rurales, informe de viviendas y obras en un recorrido y rechazo de posiciones no finitas. Sin nuevos campos persistentes. PR #54 integrado, CI individual 47835660528 y conjunto 47836832560 correctos: tras fallo de Ollama, diálogo integrado durante 30/60/120 s según fallos consecutivos, sin ampliar espera por cancelación voluntaria; una prueba manual exitosa restablece el modelo. El nombre del modelo se guarda al confirmar o salir del campo, no por cada tecla.
 
-**Protección de partidas en revisión:** reinicio de prueba explícito y exclusivo del editor; cinco comprobaciones nuevas de la política de arranque. Pendiente de CI antes de integrar.
+**Protección de partidas:** reinicio de prueba explícito y exclusivo del editor; cinco comprobaciones nuevas de la política de arranque. CI 47841479831 correcto; PR #57 integrado. PR #58 integrado, CI 47841886657 correcto: conversaciones extranjeras basadas en edad, etapa histórica y parentescos registrados. PR #59 integrado, CI 47842180226 correcto: perfiles Linux y AAB; no equivale a exportaciones verificadas.
+
+**Conversaciones extranjeras en revisión:** la conversación nativa omite el recorrido genealógico del censo cuando el tema no es familiar; la ficha y Ollama mantienen el contexto anterior. Dos comprobaciones de presentación nuevas por escenario. Sin cambios en guardados; pendiente de CI y de medir impacto real.
 
 **Siguiente paso concreto:** mejorar los paneles de economía, familia, ejército y construcción con fichas compactas y controles agrupados; profundizar en el diálogo y las relaciones, revisar renderizado y medir rendimiento. Los PR #53–#56 están integrados; CI 47808866832 correcto para la previsión militar. La primera ejecución 47808120223 falló una aserción que confundía el prefijo del mensaje de rechazo con el de éxito. Falta medir inferencia con Ollama real, FPS, energía y rendimiento en el equipo del jugador. Mejorar la presentación y la jugabilidad en paralelo cuando no haya dependencias. Los comandos de ejecución para Windows/WSL están en Empezar.
 
