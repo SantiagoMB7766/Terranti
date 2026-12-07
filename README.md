@@ -4,7 +4,9 @@
 
 Videojuego individual de estrategia, supervivencia y simulación de civilizaciones. Empiezas como fundador de un clan; puedes gobernar, formar una familia, recorrer el mundo y continuar con tus descendientes o vivir como ciudadano. El objetivo es una campaña desde la Prehistoria hasta la Edad Contemporánea, con decisiones y consecuencias persistentes.
 
-Objetivo comercial: PC y móvil, compra única de 1,99 €. No se ha publicado todavía.
+Objetivo comercial vigente: 0,99 € en Steam y gratuito en App Store y Google Play. La publicidad móvil queda por decidir. No se ha publicado todavía.
+
+**Esta rama es la alfa de prueba, no la punta del desarrollo.** Consulta el [README de develop](https://github.com/SantiagoMB7766/Terranti/blob/develop/README.md) para el estado actualizado, cambios, verificaciones y limitaciones. No se han promocionado las mejoras posteriores de código a esta rama. Atención: esta revisión conserva el reinicio automático de partidas durante la alfa; inicia con `-- --keep-saves` y conserva copias si quieres mantenerlas.
 
 ## Empezar
 
@@ -95,7 +97,7 @@ Solo se consulta 127.0.0.1:11434; no se siguen redirecciones HTTP. Contexto 2048
 
 ## Partidas y compatibilidad
 
-Se conserva la carpeta de usuario `GenesisLinajes` (normalmente AppData/Roaming en Windows), con cadenas separadas de guardado manual y automático, dos copias anteriores y recuperación de temporales válidos. El menú y la carga comparten la selección de la partida recuperable. Las migraciones mantienen personas, edificios, recursos, trabajos y progreso; las partidas nuevas no deben abrirse con versiones antiguas. Antes de actualizar, conservar una copia. Temporalmente, por petición expresa del propietario durante esta alfa, cada arranque normal elimina las tres ranuras manuales y automáticas y sus copias/temporales conocidos. No borra preferencias ni otros archivos; se permite guardar durante una sesión. Los lanzamientos de prueba y el argumento explícito `-- --keep-saves` conservan los guardados. Retirar este comportamiento antes de distribuir el juego. No hay partidas reales versionadas en Git. Las pruebas usan carpetas aisladas.
+Se conserva la carpeta de usuario `GenesisLinajes` (normalmente AppData/Roaming en Windows), con cadenas separadas de guardado manual y automático, dos copias anteriores y recuperación de temporales válidos. El menú y la carga comparten la selección de la partida recuperable. Las migraciones mantienen personas, edificios, recursos, trabajos y progreso; las partidas nuevas no deben abrirse con versiones antiguas. Antes de actualizar, conservar una copia. **Aviso para esta revisión:** temporalmente, durante esta alfa, cada arranque normal elimina las tres ranuras manuales y automáticas y sus copias/temporales conocidos. No borra preferencias ni otros archivos; se permite guardar durante una sesión. Los lanzamientos de prueba y el argumento explícito `-- --keep-saves` conservan los guardados. Retirar este comportamiento antes de distribuir el juego. No hay partidas reales versionadas en Git. Las pruebas usan carpetas aisladas.
 
 ## Estructura técnica
 
