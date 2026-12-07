@@ -1058,9 +1058,8 @@ func placement_error(kind: String, pos: Vector2) -> String:
 	if s.buildings.size()>=180:return "Has alcanzado el límite de construcciones de esta región."
 	var cell=Vector2i(pos.floor())
 	if not walkable(Vector2(cell)) or cell.x<4 or cell.x>=W-4 or cell.y<4 or cell.y>=H-4:return "Elige terreno transitable dentro de la región."
-	if kind=="farm":
-		var field_error=Land.error(self,Vector2(cell))
-		if not field_error.is_empty():return field_error
+	var plot_error=Land.error(self,Vector2(cell),kind) if kind in Land.RURAL else Land.overlap_error(self,kind,Vector2(cell))
+	if not plot_error.is_empty():return plot_error
 	if kind=="fishing_camp":
 		var water=Craft.water_access(self,pos)
 		if water.x<0 or water.distance_to(pos)>5:return "El puesto de pesca necesita agua accesible cerca."
@@ -1600,7 +1599,8 @@ func _rival_month():
 			for dx in range(-5,6):
 				var cell=Vector2i(center)+Vector2i(dx,dy)
 				if not _inside(cell.x,cell.y) or int(s.terrain[cell.y*W+cell.x])!=0:continue
-				if kind=="farm" and not Land.error(self,Vector2(cell)).is_empty():continue
+				var plot_error=Land.error(self,Vector2(cell),kind) if kind in Land.RURAL else Land.overlap_error(self,kind,Vector2(cell))
+				if not plot_error.is_empty():continue
 				var free=true
 				for b in s.buildings:
 					if Vector2(b.x,b.y).distance_to(Vector2(cell))<3.0:free=false;break
