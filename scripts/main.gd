@@ -2209,7 +2209,21 @@ func _campaign_plan(code: String,index: int):
 	var content=_dialog("Campaña a un territorio extranjero",600)
 	_paragraph(content,"Marchar hacia "+Planet.country(code).name,23,GOLD,true)
 	_paragraph(content,"Partirán tres guardianes disponibles. Coste: %d alimentos y 5 maderas, con raciones de viaje. Dejarán de defender y trabajar en el poblado durante el viaje. El resultado depende de sus habilidades, equipo y las defensas rivales; pueden volver heridos o morir." % Planet.mission_cost(sim,code,"campaign"),16,TEXT)
-	_button(content,"Enviar campaña",func():_notify(Planet.dispatch(sim,code,"campaign",index));_close_dialog(),true)
+	var report=Planet.campaign_forecast(sim,code,index)
+	if not report.error.is_empty():
+		_paragraph(content,report.error,15,GOLD)
+	else:
+		_section(content,"Previsión de la campaña")
+		var names=[]
+		for id in report.people:names.append(str(sim.person(int(id)).name))
+		_paragraph(content,"Guardianes: %s" % ", ".join(names),15,TEXT)
+		_paragraph(content,"Viaje de ida y vuelta: %.1f días del mundo." % (float(report.duration)/Clock.DAY_SECONDS),14,TEXT)
+		_paragraph(content,"Fuerza propia: %.1f · Defensa rival: %.1f" % [report.strength,report.defense],15,TEXT)
+		_paragraph(content,"Probabilidad estimada de victoria: %.1f%%" % (float(report.probability)*100.0),18,GOLD,true)
+		_paragraph(content,"Estimación con las fuerzas actuales. El enemigo y los guardianes pueden cambiar durante el viaje.",13,MUTED)
+	var send=_button(content,"Enviar campaña",func():
+		_notify(Planet.dispatch(sim,code,"campaign",index,report.get("people",[]),int(report.get("cost",-1))));_close_dialog(),true)
+	send.disabled=not report.error.is_empty()
 	_button(content,"Volver al mapa",_modal_back)
 
 func _chat(id: int):
