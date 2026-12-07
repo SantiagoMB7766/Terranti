@@ -12,7 +12,7 @@ Revisión de interfaz posterior a las capturas del PR #32: traducción completa 
 
 Abre `project.godot` con Godot 4.7.2 Standard y pulsa F5. El repositorio contiene el proyecto fuente, no instaladores ni ejecutables verificados. La rama `main` es la versión alfa de prueba para el jugador; `develop` conserva el desarrollo activo. No es una publicación comercial.
 
-**Estado al 7 de diciembre de 2026:** desarrollo integrado hasta PR #68, con CI correcto tras corregir una prueba. La última revisión de diálogo histórico se describe abajo y aún requiere validación. Las mejoras de `develop` no están necesariamente presentes en `main`. Las mediciones antiguas son referencias de su ejecución, no certificaciones del rendimiento actual.
+**Estado al 7 de diciembre de 2026:** código de desarrollo integrado hasta PR #69, con CI correcto. El PR #68 optimiza la IA de residentes y el #69 mejora el diálogo histórico. Las mejoras de `develop` no están necesariamente presentes en `main`. Las mediciones antiguas son referencias de su ejecución, no certificaciones del rendimiento actual.
 
 ### Ejecutar y actualizar desde Ubuntu/WSL
 
@@ -261,7 +261,7 @@ Para comprobar sin motor: `python3 tools/verify.py --static-only`. Para capturas
 
 **IA de residentes:** se comparan las seis utilidades sin crear un diccionario temporal, con idénticas fórmulas y prioridad de empate. Se evita una consulta redundante de estado mental, se reutiliza el contexto del clan por decisión y se conserva la menor distancia cuadrática a obras pendientes sin volver a calcularla. Tres comprobaciones adicionales, incluida comparación con el algoritmo de referencia en 1024 perfiles reproducibles. CI 47855754855 falló por un nombre reservado en el bucle de la prueba; corregido, CI 47856539965 correcto y PR #68 integrado. Pendiente de medición real.
 
-**Diálogo histórico en revisión:** los habitantes locales responden con la etapa de su propio clan, aunque difiera de la del jugador. Traducción ES/EN y tres comprobaciones de regresión; pendiente de CI. No altera guardados ni ejecuta órdenes.
+**Diálogo histórico:** los habitantes locales responden con la etapa de su propio clan, aunque difiera de la del jugador. Traducción ES/EN y tres comprobaciones de regresión; CI 47857342372 correcto, PR #69 integrado. No altera guardados ni ejecuta órdenes.
 
 **Siguiente paso concreto:** mejorar los paneles de economía, familia, ejército y construcción con fichas compactas y controles agrupados; profundizar en el diálogo y las relaciones, revisar renderizado y medir rendimiento. Los PR #53–#56 están integrados; CI 47808866832 correcto para la previsión militar. La primera ejecución 47808120223 falló una aserción que confundía el prefijo del mensaje de rechazo con el de éxito. Falta medir inferencia con Ollama real, FPS, energía y rendimiento en el equipo del jugador. Mejorar la presentación y la jugabilidad en paralelo cuando no haya dependencias. Los comandos de ejecución para Windows/WSL están en Empezar.
 
