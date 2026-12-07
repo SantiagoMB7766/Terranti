@@ -60,7 +60,7 @@ static func intent(text: String) -> String:
 	if contains(t,["war","soldiers","army","guerra","soldados","ejercito","enemigos"]):return "war"
 	if contains(t,["food","hungry","hunger","comida","hambre","alimentos"]):return "food"
 	if contains(t,["tools","craft","herramientas","mineral","picar","cobre","bronce","hierro","fabricar"]):return "craft"
-	if contains(t,["progress","era","research","avanzar","etapa","progresar","investigar"]):return "history"
+	if contains(t,["progress","era","research","avanzar","etapa","epoca","periodo","progresar","investigar"]):return "history"
 	if contains(t,["work","job","help","trabajo","trabajas","trabajando","oficio","haces","ayudar","a que te dedicas"]):return "work"
 	if contains(t,["feel","worried","sientes","estas","preocupa","piensas"]):return "mood"
 	if contains(t,["hello","hi","hey","hola","buenas","saludos"]):return "greet"
