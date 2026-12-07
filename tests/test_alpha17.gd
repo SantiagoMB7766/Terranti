@@ -17,9 +17,21 @@ func run():
 	check(Land.error(sim,cell).is_empty(),"A clear rural plot is available")
 	sim.s.terrain[29*64+31]=3
 	check(not Land.error(sim,cell).is_empty(),"Water at the corner blocks the entire crop footprint")
+	check(not Land.error(sim,cell,"livestock_pen").is_empty(),"Water at the corner also blocks the full livestock footprint")
+	check(not Land.error(sim,Vector2.ZERO,"livestock_pen").is_empty(),"A pen cannot extend beyond the map boundary")
 	sim.s.terrain[29*64+31]=0;sim.generate_building("road",31,29)
 	check(not Land.error(sim,cell).is_empty(),"A path at the corner cannot be overwritten by farmland")
+	check(not Land.error(sim,cell,"livestock_pen").is_empty(),"A pen cannot overwrite a path at its corner")
 	sim.s.buildings.pop_back();sim.generate_building("farm",32,30);var farm=sim.s.buildings.back()
+	check(not Land.overlap_error(sim,"road",Vector2(31,29)).is_empty(),"Later road cannot overwrite a rural plot corner")
+	check(not Land.overlap_error(sim,"wall",Vector2(33,30)).is_empty(),"Later wall cannot overwrite a rural plot corner")
+	check(Land.overlap_error(sim,"road",Vector2(34,30)).is_empty(),"A road directly outside the plot remains possible")
+	check(not Land.overlap_error(sim,"tent",Vector2(34,30)).is_empty(),"A later house footprint cannot overlap the field")
+	var before_plot=sim.s.duplicate(true)
+	check(Land.error(sim,Vector2(34,30),"livestock_pen").contains("superpone") and sim.s==before_plot,"Plot overlap validation is read-only")
+	sim.s.era=2;sim.s.resources.wood=100;sim.s.resources.stone=100
+	check(sim.placement_error("road",Vector2(31,29)).contains("superpone"),"Player placement uses shared overlap rule")
+	sim.s.era=0
 	check(Land.bonuses(sim,farm).factor==1,"A dry field has no invented terrain bonus")
 	sim.s.terrain[30*64+35]=3
 	check(is_equal_approx(Land.bonuses(sim,farm).factor,1.2),"Nearby water gives a 20 percent production bonus")
