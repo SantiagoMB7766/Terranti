@@ -76,7 +76,7 @@ func run():
 	seeker.x=16.5;seeker.y=22.5;search.s.terrain[22*search.W+55]=0;search._rebuild_nav()
 	check(search.Manual.resource_target(search,"wood")==Vector2(-1,-1),"Disconnected resources return no target")
 	search.s.terrain[22*search.W+12]=0;search._rebuild_nav()
-	check(search.Manual.resource_target(search,"wood").x<12.5,"A reopened passage makes the other forest reachable")
+	check(search.Manual.resource_target(search,"wood")==Vector2(12.5,22.5),"A reopened passage makes the other forest reachable from the gap")
 	search.s.crafting.fish["1"]=0
 	check(search.Manual.resource_target(search,"fish")==Vector2(-1,-1),"Depleted fish stocks stop automatic fishing routes")
 	seeker.x=63.5;seeker.y=22.5
