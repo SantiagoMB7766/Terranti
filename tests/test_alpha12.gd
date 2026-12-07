@@ -55,6 +55,24 @@ func run():
 	check(Craft.water_access(divided,Vector2(10.5,22.5))==Vector2(-1,-1),"Solid water cannot be used as a walking origin")
 	divided.s.terrain.fill(0);divided._rebuild_nav()
 	check(Craft.water_access(divided,origin)==Vector2(-1,-1),"A map without water terminates without an invalid route")
+	# Nearby timber behind a solid barrier must not mask reachable timber.
+	var forest=fresh();forest.s.terrain.fill(0)
+	for y in range(forest.H):forest.s.terrain[y*forest.W+12]=2
+	forest.s.terrain[22*forest.W+10]=1
+	forest.s.terrain[22*forest.W+19]=1
+	forest._rebuild_nav()
+	var saved_forest=forest.s.duplicate(true)
+	var gatherer={"x":13.5,"y":22.5}
+	var timber=forest._resource(gatherer,1)
+	check(timber==Vector2(18.5,22.5) and not forest.nav.get_id_path(Vector2i(13,22),Vector2i(timber.floor())).is_empty(),"Resource search chooses reachable timber instead of a closer disconnected tree")
+	check(forest.navigation_components.size()==forest.W*forest.H and forest.s==saved_forest,"Connectivity index is bounded and not serialized")
+	check(forest._resource({"x":13.9,"y":22.1},1)==timber,"Resource lookup is deterministic within one cell")
+	forest.s.terrain[22*forest.W+19]=0;forest._rebuild_nav()
+	check(forest.navigation_components.is_empty() and forest._resource(gatherer,1)==Vector2(-1,-1),"Disconnected resources are rejected after navigation rebuild")
+	forest.s.terrain[22*forest.W+12]=0;forest._rebuild_nav()
+	check(forest._resource(gatherer,1)==Vector2(11.5,22.5),"Opening a passage exposes the previously unreachable tree")
+	check(forest._resource({"x":12.5,"y":21.5},1)==Vector2(-1,-1),"Solid origin cannot query resource access")
+	check(forest._resource({"x":-0.1,"y":22.5},1)==Vector2(-1,-1),"Out-of-bounds fractional origin is rejected")
 	var a=worker(sim);var inventory=Craft.stock(sim,1)
 	var wood=float(sim.s.resources.wood);var flint=float(inventory.flint)
 	check(Craft.begin(sim,a,"flint_tools"),"Crafting begins with an eligible worker, supplies and a finished worksite")

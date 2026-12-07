@@ -42,6 +42,8 @@ const COMBAT_INTERVAL=0.7
 const COMBAT_EPSILON=0.000000001
 var resource_cache = {}
 var water_access_cells=PackedInt32Array()
+var navigation_components=PackedInt32Array()
+const NAV_CARDINAL=[Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]
 var road_cells = {}
 var spatial = {}
 var step_people = {}
@@ -183,7 +185,7 @@ func _safe_spawn(pos: Vector2) -> Vector2:
 func _inside(x: int, y: int) -> bool: return x>=0 and y>=0 and x<W and y<H
 
 func _rebuild_nav():
-	resource_cache.clear();water_access_cells.clear()
+	resource_cache.clear();water_access_cells.clear();navigation_components.clear()
 	nav.region = Rect2i(0,0,W,H)
 	nav.cell_size = Vector2.ONE
 	nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
@@ -468,19 +470,51 @@ func _go(a: Dictionary, target: Vector2) -> bool:
 	a.pi = 0; a.target = [end.x+0.5,end.y+0.5]
 	return true
 
+# Cardinal connected components match the reachability of diagonal A*
+# with no corner cutting. Derived lazily, invalidated with navigation.
+func _build_navigation_components():
+	var labels=PackedInt32Array();labels.resize(W*H);labels.fill(-1)
+	var queue=PackedInt32Array();queue.resize(W*H)
+	var component=0
+	for y in range(H):
+		for x in range(W):
+			var start=y*W+x
+			if labels[start]>=0 or nav.is_point_solid(Vector2i(x,y)):continue
+			var head=0;var tail=1
+			queue[0]=start;labels[start]=component
+			while head<tail:
+				var index=int(queue[head]);head+=1
+				var cell=Vector2i(index%W,int(index/W))
+				for offset in NAV_CARDINAL:
+					var neighbor=cell+offset
+					if not _inside(neighbor.x,neighbor.y):continue
+					var other=neighbor.y*W+neighbor.x
+					if labels[other]>=0 or nav.is_point_solid(neighbor):continue
+					labels[other]=component;queue[tail]=other;tail+=1
+			component+=1
+	navigation_components=labels
+
 func _resource(a: Dictionary, type: int) -> Vector2:
-	var origin = Vector2(a.x,a.y)
-	var key=Vector3i(int(a.x),int(a.y),type)
+	var cell=Vector2i(Vector2(a.x,a.y).floor())
+	if not _inside(cell.x,cell.y) or nav.is_point_solid(cell):return Vector2(-1,-1)
+	var key=Vector3i(cell.x,cell.y,type)
 	if resource_cache.has(key):return resource_cache[key]
-	var best = Vector2(-1,-1)
-	var distance = 999.0
-	for y in range(maxi(1,int(a.y)-10),mini(H-1,int(a.y)+11)):
-		for x in range(maxi(1,int(a.x)-10),mini(W-1,int(a.x)+11)):
-			if int(s.terrain[y*W+x]) != type: continue
-			for off in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]:
-				var p = Vector2(x+off.x+0.5,y+off.y+0.5)
-				var d = origin.distance_squared_to(p)
-				if d < distance and walkable(p): best=p;distance=d
+	if navigation_components.is_empty():_build_navigation_components()
+	var component=int(navigation_components[cell.y*W+cell.x])
+	# The cache is keyed by cell, so rank from its center, not the first
+	# resident's fractional position. Retain the existing search radius.
+	var origin=Vector2(cell)+Vector2(0.5,0.5)
+	var best=Vector2(-1,-1)
+	var distance=INF
+	for y in range(maxi(1,cell.y-10),mini(H-1,cell.y+11)):
+		for x in range(maxi(1,cell.x-10),mini(W-1,cell.x+11)):
+			if int(s.terrain[y*W+x])!=type:continue
+			for offset in NAV_CARDINAL:
+				var neighbor=Vector2i(x,y)+offset
+				if int(navigation_components[neighbor.y*W+neighbor.x])!=component:continue
+				var p=Vector2(neighbor)+Vector2(0.5,0.5)
+				var d=origin.distance_squared_to(p)
+				if d<distance:best=p;distance=d
 	resource_cache[key]=best
 	return best
 
