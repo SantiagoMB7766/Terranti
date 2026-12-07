@@ -69,6 +69,18 @@ static func texture(kind: String, era: int,season: int=0) -> ImageTexture:
 	box(im,21,32,9,14,"443e32");box(im,23,33,5,12,"776144")
 	box(im,12,30,5,7,"3d5252");box(im,32,30,4,7,"3d5252")
 	match kind:
+		"hearth":
+			im.fill(Color.TRANSPARENT)
+			box(im,9,37,30,9,"594b3d");box(im,13,35,22,12,"594b3d")
+			for p in [Vector2i(9,39),Vector2i(13,35),Vector2i(29,35),Vector2i(34,39),Vector2i(29,44),Vector2i(18,45),Vector2i(9,43)]:
+				box(im,p.x,p.y,5,4,"85816e");box(im,p.x+1,p.y,3,1,"c4b8a0")
+			box(im,15,40,18,3,"825337");box(im,20,37,5,9,"af7846")
+			for y in range(22,41):
+				var half_width=maxi(1,mini(7,int((y-20)/2)))
+				box(im,24-half_width,y,2*half_width+1,1,"d85a32")
+				if y>=27:box(im,24-maxi(0,half_width-2),y,maxi(1,2*half_width-3),1,"f7ae4b")
+				if y>=34:box(im,22,y,5,1,"ffe5a0")
+			box(im,17,42,2,1,"ee9355");box(im,29,43,2,1,"ee9355")
 		"farm":
 			im.fill(Color.TRANSPARENT)
 			box(im,2,28,44,23,"98734d")
@@ -151,7 +163,7 @@ static func resolve(kind: String,era: int,season: int=0) -> Texture2D:
 	if kind=="livestock_pen":return herd_texture(0)
 	var key=kind+":"+str(Catalog.architecture(era))+":"+str(season if kind=="farm" else 0)
 	if resolved.has(key):return resolved[key]
-	var source=texture(kind,era,season) if kind in ["farm","woodcamp","quarry"] or Catalog.BUILDINGS.has(kind) or (era>=6 and kind in ["tent","store","barracks","watchtower"]) else BASE.get(kind)
+	var source=texture(kind,era,season) if kind in ["farm","woodcamp","quarry","hearth"] or Catalog.BUILDINGS.has(kind) or (era>=6 and kind in ["tent","store","barracks","watchtower"]) else BASE.get(kind)
 	if source==null:return null
 	if kind=="farm":
 		var field=AtlasTexture.new();field.atlas=source;field.region=Rect2(0,24,48,28);resolved[key]=field;return field
@@ -171,7 +183,7 @@ static func world_rect(kind: String,era: int,cell: Vector2) -> Rect2:
 	if kind in ["farm","livestock_pen"]:return Rect2((cell+Vector2(-1,-1))*28,Vector2(84,56))
 	var tex=resolve(kind,era)
 	if tex==null:return Rect2()
-	var width=28.0 if kind in ["wall","gate"] else 76.0 if kind not in ["hearth","watchtower"] else 66.0
+	var width=28.0 if kind in ["wall","gate"] else 38.0 if kind=="hearth" else 66.0 if kind=="watchtower" else 76.0
 	var height=width*float(tex.get_height())/maxf(1,tex.get_width())
 	var foot=(cell+Vector2(0.5,1))*28.0
 	return Rect2(foot-Vector2(width/2,height),Vector2(width,height))
