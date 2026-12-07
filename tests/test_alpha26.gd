@@ -62,4 +62,25 @@ func run():
 	host.population=0;sim.Planet.Settlement.reconcile_population(host,int(sim.s.seed),"PRT:0",sim.Clock.day(sim))
 	check(host.settlement.threads.is_empty(),"Departed identities have their histories removed")
 	check(Visit.resident(sim,id).is_empty() and Visit.layout(sim).by_id.is_empty() and Visit.nearest(sim)==0,"Population changes invalidate the resident index")
+	# A nearer animal behind a barrier must not mask a reachable animal.
+	var wild=Sim.new();wild.create("Clan","Aren",{"skin":1,"hair":0,"style":0,"beard":0,"cloth":0},-3.7,40.4,1,59173)
+	wild.s.terrain.fill(0)
+	for y in range(wild.H):
+		for x in range(10,15):wild.s.terrain[y*wild.W+x]=2
+	wild._rebuild_nav()
+	var hunter=wild.player();hunter.x=17.5;hunter.y=20.5;hunter.energy=100
+	wild.s.fauna.animals=[{"id":1,"species":"deer","x":7.5,"y":20.5},{"id":2,"species":"deer","x":35.5,"y":20.5}];wild.s.fauna.next_id=3
+	var initial=wild.s.duplicate(true)
+	var plan=wild.Fauna.approach(wild)
+	check(not plan.is_empty() and plan.id==2 and wild.Fauna.approach(wild,1).is_empty(),"Hunt chooses a reachable animal rather than the nearest disconnected one")
+	check(wild.s==initial,"Hunt preview is read-only")
+	hunter.x=plan.point.x;hunter.y=plan.point.y
+	check(wild.Fauna.hunt_error(wild,2).is_empty(),"Chosen hunting position satisfies the exact range and requirements")
+	hunter.health=0
+	var dead_state=wild.s.duplicate(true)
+	check(not wild.Fauna.hunt_error(wild,2).is_empty() and not wild.Fauna.hunt(wild,2).begins_with("La caza") and wild.s==dead_state,"Dead characters cannot consume equipment or hunt")
+	hunter.health=100;hunter.energy=0
+	check(not wild.Fauna.hunt_error(wild,2,false).is_empty(),"Preview rejects insufficient energy before walking")
+	hunter.energy=100
+	check(wild.Fauna.hunt(wild,2).begins_with("La caza") and wild.s.fauna.animals.size()==1,"Reachable hunt consumes one actual animal")
 	print("TERRANTI_ALPHA26_DONE checks=%d failures=%d" % [checks,failures]);quit(1 if failures else 0)

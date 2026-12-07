@@ -23,10 +23,16 @@ static func resource_target(sim,job: String) -> Vector2:
 	if not RESOURCE_TILES.has(job) or not availability(sim).is_empty():return Vector2(-1,-1)
 	var p=sim.player()
 	if job=="fish" and float(sim.s.crafting.fish.get(str(int(p.house)),100))<4:return Vector2(-1,-1)
-	var origin=Vector2(p.x,p.y);var start=Vector2i(origin.floor())
-	var grid=sim.player_nav()
+	var tiles=sim.visible_terrain();var kind=int(RESOURCE_TILES[job])
+	return nearest_walkable(sim,func(cell):return resource_near(sim,tiles,Vector2(cell)+Vector2(0.5,0.5),kind))
+
+# A single bounded traversal for any set of acceptable action cells.
+static func nearest_walkable(sim,accepts: Callable) -> Vector2:
+	var p=sim.player()
+	if p.is_empty():return Vector2(-1,-1)
+	var start=Vector2i(Vector2(p.x,p.y).floor());var grid=sim.player_nav()
 	if not sim._inside(start.x,start.y) or grid.is_point_solid(start):return Vector2(-1,-1)
-	var tiles=sim.visible_terrain();var kind=int(RESOURCE_TILES[job]);var width=int(sim.W);var size=width*int(sim.H)
+	var width=int(sim.W);var size=width*int(sim.H)
 	var queue=PackedInt32Array();queue.resize(size)
 	var seen=PackedByteArray();seen.resize(size)
 	var initial=start.y*width+start.x
@@ -35,8 +41,7 @@ static func resource_target(sim,job: String) -> Vector2:
 	while head<tail:
 		var index=int(queue[head]);head+=1
 		var cell=Vector2i(index%width,int(index/width))
-		var position=Vector2(cell)+Vector2(0.5,0.5)
-		if resource_near(sim,tiles,position,kind):return position
+		if accepts.call(cell):return Vector2(cell)+Vector2(0.5,0.5)
 		for offset in CARDINAL:
 			var next=cell+offset
 			if not sim._inside(next.x,next.y):continue
