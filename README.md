@@ -10,7 +10,7 @@ Objetivo comercial: PC y móvil, compra única de 1,99 €. No se ha publicado t
 
 Revisión de interfaz posterior a las capturas del PR #32: traducción completa de la ficha agrícola, limpieza de avisos al cambiar de historia, presupuestos de expedición sin repetir la estimación de cuatro días y descanso desactivado cuando no hay alimento. Regresiones gráficas superadas en CI 47809087621; PR #35 integrado.
 
-Abre `project.godot` con Godot 4.7.2 Standard y pulsa F5. El repositorio contiene el proyecto fuente, no instaladores ni ejecutables verificados. La rama `develop` contiene las mejoras integradas; `main` aún no es una versión jugable publicada.
+Abre `project.godot` con Godot 4.7.2 Standard y pulsa F5. El repositorio contiene el proyecto fuente, no instaladores ni ejecutables verificados. La rama `main` es la versión alfa de prueba para el jugador; `develop` conserva el desarrollo activo. No es una publicación comercial.
 
 ### Ejecutar y actualizar desde Ubuntu/WSL
 
@@ -18,7 +18,7 @@ Abre `project.godot` con Godot 4.7.2 Standard y pulsa F5. El repositorio contien
 
 ```bash
 cd ~
-git clone --branch develop https://github.com/SantiagoMB7766/Terranti.git
+git clone --branch main https://github.com/SantiagoMB7766/Terranti.git
 cd Terranti
 godot --headless --path . --editor --import &&
 godot --path .
@@ -28,7 +28,8 @@ Actualizaciones posteriores, con el juego cerrado:
 
 ```bash
 cd ~/Terranti
-git pull --ff-only origin develop &&
+git switch main &&
+git pull --ff-only origin main &&
 godot --headless --path . --editor --import &&
 godot --path .
 ```
@@ -211,9 +212,9 @@ Para comprobar sin motor: `python3 tools/verify.py --static-only`. Para capturas
 
 **Parcelas rurales en revisión:** cultivos y cercados comparten la misma huella de seis casillas para el terreno, vista previa y colisiones con obras nuevas. La restricción es bidireccional: una parcela no tapa caminos y las obras posteriores no tapan parcelas; se aplica también a clanes rivales. Se mantienen los guardados existentes sin invalidar edificios ya colocados. Nueve regresiones superadas en CI 47817881104; PR #41 integrado.
 
-**Cuotas comerciales en revisión:** desde el atlas se puede pausar un acuerdo o fijar 0,5, 1 o 2 unidades diarias de alimento por madera a su precio 1:1 existente. Se comprueba cada operación completa contra una reserva de alimento local de media unidad por habitante, una reserva de madera extranjera de un cuarto por habitante y su capacidad de alimentos. El valor anterior de 0,5 sigue siendo el predeterminado; solo se guarda una cuota distinta. Se conserva el orden determinista del atlas y no se añade coste de población por clan (una consulta perezosa por día con comercio). Doce regresiones; CI pendiente.
+**Cuotas comerciales en revisión:** desde el atlas se puede pausar un acuerdo o fijar 0,5, 1 o 2 unidades diarias de alimento por madera a su precio 1:1 existente. Se comprueba cada operación completa contra una reserva de alimento local de media unidad por habitante, una reserva de madera extranjera de un cuarto por habitante y su capacidad de alimentos. El valor anterior de 0,5 sigue siendo el predeterminado; solo se guarda una cuota distinta. Se conserva el orden determinista del atlas y no se añade coste de población por clan (una consulta perezosa por día con comercio). Doce regresiones superadas en CI 47818421991; PR #42 integrado.
 
-**Siguiente paso concreto:** verificar conjuntamente los PR #23 y #24 y el nuevo índice; continuar auditoría de IA, persistencia, renderizado y costes de procesos antes de añadir mecánicas. Los PR #12–#41 están integrados; CI 47808866832 correcto para la previsión militar. La primera ejecución 47808120223 falló una aserción que confundía el prefijo del mensaje de rechazo con el de éxito. Falta medir inferencia con Ollama real, FPS, energía y rendimiento en el equipo del jugador. Mejorar la presentación y la jugabilidad en paralelo cuando no haya dependencias. Los comandos de ejecución para Windows/WSL están en Empezar.
+**Siguiente paso concreto:** verificar conjuntamente los PR #23 y #24 y el nuevo índice; continuar auditoría de IA, persistencia, renderizado y costes de procesos antes de añadir mecánicas. Los PR #12–#42 están integrados; CI 47808866832 correcto para la previsión militar. La primera ejecución 47808120223 falló una aserción que confundía el prefijo del mensaje de rechazo con el de éxito. Falta medir inferencia con Ollama real, FPS, energía y rendimiento en el equipo del jugador. Mejorar la presentación y la jugabilidad en paralelo cuando no haya dependencias. Los comandos de ejecución para Windows/WSL están en Empezar.
 
 Consolidar inicio, controles, legibilidad y rendimiento antes de sumar complejidad. Profundizar economía y oficios extranjeros con producción reconciliada, familias y linajes persistentes, mercados y precios, movimiento y rutas físicas, colonización, fauna y ganadería individual. Ampliar suministros, formaciones, portones y asedios, conectando campañas estratégicas con enfrentamientos locales. Dar contenido específico a cada edad (infraestructura antigua, gremios medievales, navegación moderna, industria y redes contemporáneas). Mejorar arte por época, animaciones, sonidos, equilibrio y traducciones. Validar la experiencia de una campaña larga, Windows y Android; iOS y distribución de modelos locales quedan pendientes. No presentar el atlas como un planeta continuo ni los perfiles extranjeros como una economía laboral completa.
 
