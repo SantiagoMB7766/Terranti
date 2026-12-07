@@ -155,5 +155,35 @@ func run():
 		var id=int(heirs[0].id);sim._succeed(heirs[0],"Test succession")
 		check(int(sim.s.player)==id and not Visit.active(sim) and sim.Districts.bag_size(sim)==0 and not sim.s.districts.has("visit"),"Succession terminates the predecessor's journey")
 	else:check(false,"Fixture must contain a living heir")
+	# Work abroad pays from actual host food, using the existing work cooldown.
+	var relief=fresh();relief.s.planet.regions.PRT.known=true;relief.s.planet.regions.PRT.clans[0].status="peace"
+	Visit.depart(relief,"PRT",0);Visit.tick(relief,float(Visit.state(relief).remaining)+1)
+	var adult={}
+	for entry in Visit.layout(relief).residents:
+		if relief.Planet.Settlement.age(entry.person,Clock.day(relief))>=16:adult=entry;break
+	if adult.is_empty():check(false,"Work contract fixture requires an adult");quit(1);return
+	var adult_id=int(adult.person[0]);var hire=Visit.host(relief);var traveller=relief.player()
+	var location=Visit.position(relief,adult);traveller.x=location.x;traveller.y=location.y
+	var cargo_bag=relief.s.districts.bag
+	for key in cargo_bag:cargo_bag[key]=0.0
+	traveller.energy=100.0;traveller.skills[1]=0.0;traveller.work_period=-1
+	hire.food=1000.0;hire.wood=0.0
+	var work_before=relief.s.duplicate(true);var job=Visit.work_quote(relief,adult_id)
+	check(job.error.is_empty() and job.wage==3 and job.wood==4 and relief.s==work_before,"Work quote uses scarcity and skill without changing state")
+	check(not Visit.accept_work(relief,adult_id,2,4).begins_with("Trabajas") and relief.s==work_before,"A changed wage is rejected atomically")
+	check(Visit.accept_work(relief,adult_id,3,4).begins_with("Trabajas") and hire.food==997 and hire.wood==4 and cargo_bag.food==3 and traveller.energy==88,"Work produces timber and transfers exactly three existing food units")
+	work_before=relief.s.duplicate(true)
+	check(not Visit.accept_work(relief,adult_id,3,4).begins_with("Trabajas") and relief.s==work_before,"The same work shift cannot be paid twice")
+	var reloaded=Sim.new();var loaded_work=reloaded.restore(copy(relief.s))
+	check(loaded_work and not Visit.work_quote(reloaded,adult_id).error.is_empty(),"Work cooldown survives save and load")
+	traveller.work_period=-1;traveller.energy=100
+	hire.food=float(hire.population)*0.5
+	check(not Visit.work_quote(relief,adult_id).error.is_empty(),"A host protects its minimum food reserve")
+	hire.food=1000.0;hire.wood=999.0
+	check(not Visit.work_quote(relief,adult_id).error.is_empty(),"Work cannot overfill the host's timber store")
+	hire.wood=0.0;cargo_bag.food=relief.Caravan.capacity(relief.s.districts)
+	check(not Visit.work_quote(relief,adult_id).error.is_empty(),"Work cannot overflow the player's cargo")
+	cargo_bag.food=0.0;hire.status="war"
+	check(not Visit.work_quote(relief,adult_id).error.is_empty(),"War blocks local work contracts")
 	check(Sim.new().restore(copy(fresh().s)),"Legacy home state without visit remains supported")
 	print("TERRANTI_ALPHA25_DONE checks=%d failures=%d" % [checks,failures]);quit(1 if failures else 0)

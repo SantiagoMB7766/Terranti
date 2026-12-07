@@ -210,6 +210,39 @@ static func trade(sim,id: int,buy: String,expected_cost: int=-1,lots: int=1) -> 
 	clan[buy]=quote.available-quote.quantity;clan[quote.sell]=quote.received+quote.cost
 	return "Intercambio realizado: entregas %d unidades y recibes %d." % [quote.cost,quote.quantity]
 
+# A single local work contract transfers wages from the host's reserves.
+# The timber is produced by the player's work, not taken from their cargo.
+static func work_quote(sim,id: int) -> Dictionary:
+	var error=interaction_error(sim,id)
+	if not error.is_empty():return {"error":error}
+	var p=sim.player();var clan=host(sim)
+	var wood=4+mini(4,int(p.skills[1]))
+	var current_wood=sim.Planet.timber_stock(clan)
+	var wage=3 if current_wood<float(clan.population) else 2
+	if int(p.get("work_period",-1))==sim.Clock.work_period(sim):
+		error="Ya has trabajado este turno. El siguiente empieza en seis horas del mundo."
+	elif p.energy<15:
+		error="Necesitas descansar antes de trabajar."
+	elif current_wood+wood>1000.0:
+		error="El clan no necesita más madera ahora."
+	elif float(clan.food)-wage<float(clan.population)*0.5:
+		error="El clan necesita conservar sus alimentos."
+	elif sim.Districts.bag_size(sim)+wage>sim.Caravan.capacity(sim.s.districts)+0.00001:
+		error="No queda espacio para las raciones en la mochila."
+	return {"error":error,"wood":wood,"wage":wage,"stock":current_wood}
+
+static func accept_work(sim,id: int,expected_wage: int,expected_wood: int) -> String:
+	var quote=work_quote(sim,id)
+	if not quote.error.is_empty():return quote.error
+	if quote.wage!=expected_wage or quote.wood!=expected_wood:return "La oferta de trabajo ha cambiado. Consulta la nueva oferta."
+	var p=sim.player();var clan=host(sim)
+	clan.food-=quote.wage;clan.wood=quote.stock+quote.wood
+	sim.s.districts.bag.food+=quote.wage
+	p.energy=maxf(0,float(p.energy)-12);p.skills[1]=minf(20,float(p.skills[1])+0.18)
+	p.work_period=sim.Clock.work_period(sim);p.last_manual_work=sim.s.month;sim.s.last_job=sim.s.month
+	sim.guide_mark(sim.GUIDE_WORK)
+	return "Trabajas para el clan: produces %d maderas y cobras %d raciones." % [quote.wood,quote.wage]
+
 static func rest(sim) -> String:
 	if not arrived(sim):return "Debes llegar al asentamiento antes de descansar."
 	if sim.player().is_empty() or sim.player().health<=0 or bool(sim.s.get("game_over",false)):return "No puedes descansar ahora."

@@ -2083,6 +2083,15 @@ func _foreign_resident(id: int):
 	var error=Districts.Visit.interaction_error(sim,id)
 	if not error.is_empty():
 		_paragraph(content,error,15,GOLD);_button(content,"Seguir caminando",_close_dialog);return
+	_section(content,"Trabajo por provisiones")
+	var contract=Districts.Visit.work_quote(sim,id)
+	if contract.has("wage"):
+		var wage=int(contract.wage);var wood=int(contract.wood)
+		var work_button=_button(content,"Producir %d maderas · cobrar %d raciones" % [wood,wage],func():
+			_notify(Districts.Visit.accept_work(sim,id,wage,wood));_close_dialog())
+		work_button.disabled=not contract.error.is_empty()
+		_paragraph(content,"Consume 12 de energía y tu turno de trabajo.",13,MUTED)
+		if work_button.disabled:_paragraph(content,contract.error,13,MUTED)
 	_section(content,"Comercio")
 	_paragraph(content,"Alimentos: %.0f · Madera: %.0f" % [float(clan.food),Planet.timber_stock(clan)],15,TEXT)
 	_paragraph(content,"Trueque · los precios dependen de las reservas del clan.",14,MUTED)
