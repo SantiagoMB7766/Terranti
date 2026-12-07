@@ -2048,17 +2048,19 @@ func _foreign_resident(id: int):
 	_paragraph(content,"Trueque · los precios dependen de las reservas del clan.",14,MUTED)
 	for buy in ["wood","food"]:
 		var resource=str(buy)
-		var quote=Districts.Visit.barter_quote(sim,id,resource)
-		if not quote.has("cost"):
-			_paragraph(content,quote.error,14,MUTED)
-			continue
-		var cost=int(quote.cost)
-		var label="Cambiar %d alimentos por 3 maderas" if resource=="wood" else "Cambiar %d maderas por 3 alimentos"
-		var offer=_button(content,label % cost,func():_notify(Districts.Visit.trade(sim,id,resource,cost));_close_dialog(),resource=="wood")
-		offer.disabled=not quote.error.is_empty()
-		if offer.disabled:
-			offer.tooltip_text=Language.text(quote.error)
-			_paragraph(content,quote.error,13,MUTED)
+		for count in [1,5]:
+			var lots=int(count)
+			var quote=Districts.Visit.barter_quote(sim,id,resource,lots)
+			if not quote.has("cost"):
+				_paragraph(content,quote.error,14,MUTED)
+				break
+			var cost=int(quote.cost);var quantity=int(quote.quantity)
+			var label="Cambiar %d alimentos por %d maderas" if resource=="wood" else "Cambiar %d maderas por %d alimentos"
+			var offer=_button(content,label % [cost,quantity],func():_notify(Districts.Visit.trade(sim,id,resource,cost,lots));_close_dialog(),resource=="wood" and lots==1)
+			offer.disabled=not quote.error.is_empty()
+			if offer.disabled:
+				offer.tooltip_text=Language.text(quote.error)
+				_paragraph(content,quote.error,13,MUTED)
 	_button(content,"Seguir caminando",_close_dialog)
 
 func _foreign_chat(id: int):

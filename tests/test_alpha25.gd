@@ -72,6 +72,27 @@ func run():
 				if first<=3 and reverse<=3 and (first<3 or reverse<3):profitable_reversal=true
 	check(not profitable_reversal,"Immediate reverse trades cannot grant free materials")
 	var actual_bag=bag.duplicate(true);var actual_food=host.food;var actual_wood=host.wood
+	# Bulk quotes preserve marginal pricing and transfer exactly once.
+	for key in bag:bag[key]=0.0
+	bag.food=40.0;host.food=40.0;host.wood=30.0
+	var bulk_bag=bag.duplicate(true);var bulk_host=host.duplicate(true)
+	var bulk=Visit.barter_quote(sim,identity,"wood",5)
+	var marginal_total=0
+	for i in range(5):marginal_total+=Visit.barter_price(host.population,30-3*i,40+marginal_total)
+	check(bulk.error.is_empty() and bulk.quantity==15 and bulk.cost==marginal_total and bag==bulk_bag and host==bulk_host,"Bulk quote uses each marginal price without mutating state")
+	check(not Visit.trade(sim,identity,"wood",bulk.cost+1,5).begins_with("Intercambio") and bag==bulk_bag and host==bulk_host,"Stale bulk quote cannot transfer goods")
+	check(Visit.trade(sim,identity,"wood",bulk.cost,5).begins_with("Intercambio") and bag.food==40-bulk.cost and bag.wood==15 and host.food==40+bulk.cost and host.wood==15,"Bulk barter conserves both inventories")
+	for key in bag:bag[key]=bulk_bag[key]
+	host.food=bulk_host.food;host.wood=bulk_host.wood
+	var all_sequential=true
+	for i in range(5):
+		if not Visit.trade(sim,identity,"wood").begins_with("Intercambio"):all_sequential=false
+	check(all_sequential and bag.food==40-bulk.cost and bag.wood==15 and host.food==40+bulk.cost and host.wood==15,"Five single lots produce the same result as one bulk transaction")
+	host.wood=14.0;bulk_bag=bag.duplicate(true);bulk_host=host.duplicate(true)
+	check(not Visit.trade(sim,identity,"wood",-1,5).begins_with("Intercambio") and bag==bulk_bag and host==bulk_host,"Insufficient stock rejects the entire bulk exchange")
+	check(not Visit.barter_quote(sim,identity,"wood",0).error.is_empty() and not Visit.barter_quote(sim,identity,"wood",6).error.is_empty(),"Bulk quantity is strictly bounded")
+	for key in bag:bag[key]=actual_bag[key]
+	host.food=actual_food;host.wood=actual_wood
 	host.food=10.0;host.wood=90.0
 	for key in bag:bag[key]=0.0
 	bag.food=sim.Caravan.capacity(sim.s.districts)
