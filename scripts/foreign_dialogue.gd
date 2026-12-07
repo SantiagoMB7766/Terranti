@@ -47,6 +47,24 @@ static func history(sim,id: int) -> Array:
 	var actor=int(sim.s.player)
 	return turns.filter(func(turn):return int(turn.actor)==actor).duplicate(true)
 
+# Offline conversation uses the actual foreign census and strategic stocks.
+static func quick_reply(sim,id: int,message: String) -> String:
+	var info=profile(sim,id)
+	if info.is_empty():return ""
+	var kind=sim.Dialogue.intent(message)
+	var en=sim.Dialogue.Language.locale=="en"
+	match kind:
+		"greet":return ("Welcome to %s, %s." if en else "Bienvenido a %s, %s.") % [info.clan,info.visitor]
+		"food":return ("We have %d food in reserve." if en else "Tenemos %d alimentos en reserva.") % info.food
+		"work":return ("My role is %s." if en else "Mi oficio es %s.") % sim.Dialogue.Language.text(info.role)
+		"family":return ("My family lives here. You can see our relationships in my profile." if en else "Mi familia es de aquí. Puedes consultar nuestros vínculos en mi ficha.")
+		"war":return "Talk to our ruler about agreements." if en else "Habla con nuestro gobernante sobre los acuerdos."
+		"insult":return "I would rather you spoke respectfully." if en else "Prefiero que me hables con respeto."
+		"apology":return "We can continue talking." if en else "Podemos seguir hablando."
+		"praise":return "Thank you for your kind words." if en else "Gracias por tus palabras."
+	var replies=["Ask me about my work, family or our supplies.","We can talk about life in our settlement. What would you like to know?"] if en else ["Pregúntame por mi oficio, mi familia o nuestras reservas.","Podemos hablar de la vida en nuestro poblado. ¿Qué quieres saber?"]
+	return replies[posmod(int((str(id)+message+str(history(sim,id).size())).hash()),replies.size())]
+
 static func record(sim,id: int,message: String,reply: String) -> bool:
 	if not sim.Districts.Visit.conversation_error(sim,id).is_empty() or message.strip_edges().is_empty() or reply.strip_edges().is_empty():return false
 	var census=sim.Districts.Visit.host(sim).settlement

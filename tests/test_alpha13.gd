@@ -156,6 +156,18 @@ func run():
  var answer=sim.chat(id,"Que tengas buen día")
  check(answer.intent=="unknown" and "¿Qué tienes en mente?" in answer.text,"Basic dialogue invites clarification without claiming general understanding")
  check(Dialogue.intent("inutilidad")=="unknown" and Dialogue.intent("¡Eres un inútil!")=="insult","Insult recognition respects whole words and accents")
+ var offline=fresh();var npc=offline.s.agents[4];npc.age=25;npc.health=100
+ var npc_id=int(npc.id);offline._change_relationship(npc_id,40)
+ var quick=offline.chat(npc_id,"Sígueme, por favor")
+ check(quick.intent=="request" and offline.s.dialogue.orders.get(str(npc_id),{}).get("kind")=="follow" and not quick.action.is_empty(),"Native chat executes an explicit validated follow request")
+ var orders=offline.s.dialogue.orders.duplicate(true)
+ offline.chat(npc_id,"No me sigas")
+ check(offline.s.dialogue.orders==orders and Dialogue.requested_action("No me sigas").type=="none","Negated text does not execute a command")
+ check(Dialogue.requested_action("Follow me and go rest").type=="none","Ambiguous multiple actions are rejected")
+ check(offline.chat(npc_id,"Stop following me").intent=="request" and not offline.s.dialogue.orders.has(str(npc_id)),"English command clears follow order")
+ var model_result=Dialogue.apply_model(offline,npc_id,"Sígueme",{"reply":"Hola","intent":"neutral","action":{"type":"none","job":""}})
+ check(not model_result.has("error") and not offline.s.dialogue.orders.has(str(npc_id)),"Model response cannot double-apply native commands")
+ check(offline.validate(json_copy(offline.s)),"Native conversation and outcomes remain save-compatible")
  citizen.traits[0]=1;citizen.mood=15;citizen.x=sim.player().x+1;citizen.y=sim.player().y
  var trust=sim.relationship(id);var hp=float(sim.player().health)
  answer=sim.chat(id,"Eres un idiota")

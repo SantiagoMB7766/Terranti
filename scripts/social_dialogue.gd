@@ -63,6 +63,19 @@ static func intent(text: String) -> String:
 	if contains(t,["hello","hi","hey","hola","buenas","saludos"]):return "greet"
 	return "unknown"
 
+# Small bilingual command grammar. Only explicit requests can change the world.
+# Negation and ambiguous multi-intent messages never execute a command.
+static func requested_action(message: String) -> Dictionary:
+	var text=normalized(message)
+	var none={"type":"none","job":""}
+	if contains(text,["no","not","don't","dont","nunca","never","sin","without","pero","but","o","or"]):return none
+	var candidates=[]
+	for pair in [["follow",["sigueme","acompañame","ven conmigo","follow me","walk with me"]],["stop",["deja de seguirme","stop following me"]],["rest",["ve a descansar","descansa","go rest","take a rest"]],["share_food",["dame comida","comparte comida","give me food","share food"]],["join_party",["unete a mi grupo","viaja conmigo","join my party","travel with me"]],["leave_party",["deja el grupo","sal del grupo","leave the party"]],["ask_favor",["necesitas ayuda","puedo ayudarte","que necesitas","need help","can i help"]]]:
+		if contains(text,pair[1]):candidates.append({"type":pair[0],"job":""})
+	for pair in [["wood",["corta madera","tala arboles","cut wood","chop wood"]],["stone",["extrae piedra","mine stone"]],["food",["recolecta comida","gather food"]],["hunt",["ve a cazar","go hunting"]],["fish",["ve a pescar","go fishing"]],["build",["ve a construir","go build"]],["research",["ve a investigar","go research"]]]:
+		if contains(text,pair[1]):candidates.append({"type":"work","job":pair[0]})
+	return candidates[0] if candidates.size()==1 else none
+
 static func append(sim,id: int,who: String,text: String):
 	ensure(sim);var key=str(id)
 	if not sim.s.dialogue.threads.has(key):sim.s.dialogue.threads[key]=[]
@@ -79,6 +92,8 @@ static func send(sim,id: int,text: String,meaning: String="") -> Dictionary:
 	append(sim,id,"player",text)
 	var kind=meaning if meaning in ["neutral","insult","apology","praise"] else intent(text);var reply="";var reaction=""
 	var trust=sim.relationship(id);var hostile=false
+	var action=requested_action(text) if meaning.is_empty() and kind not in ["insult","apology","praise"] else {"type":"none","job":""}
+	if action.type!="none":kind="request"
 	match kind:
 		"insult":
 			sim._change_relationship(id,-12);sim.remember(a,p.name+" le insultó.",-8)
@@ -100,13 +115,28 @@ static func send(sim,id: int,text: String,meaning: String="") -> Dictionary:
 		"food":reply="Quedan %d alimentos en nuestro almacén. " % int(sim.stock_for(int(a.house)).food)+("Necesito comer antes de seguir." if a.hunger>65 else "Mantén recolectores y cazadores; la agricultura se abre en el Neolítico.")
 		"work":reply="Trabajo como "+Civ.job_name(str(a.role),sim.era_for(int(a.house))).to_lower()+". "+str(a.reason)
 		"mood":reply=sim.citizen_opinion(id)
-		"war":reply="Una guerra aparta trabajadores y consume provisiones. Nuestro clan tiene %d guardianes. Habla con el consejo antes de movilizarlos." % sim.army_report().soldiers
+		"war":
+			var guards=0
+			for member in sim.s.agents:
+				if member.house==a.house and member.health>0 and member.role=="Guardián":guards+=1
+			reply="Una guerra aparta trabajadores y consume provisiones. Nuestro clan tiene %d guardianes. Habla con el consejo antes de movilizarlos." % guards
 		"craft":reply="El banco de talla necesita sílex y madera. Un artesano reserva los materiales y trabaja junto al edificio. En Taller puedes ver qué falta; los metales requieren minero, combustible y fundición."
 		"history":reply="Abre Desarrollo para ver conocimiento, años y producción exigidos. No basta con acumular saber: cada transición tiene sus requisitos."
 		"greet":reply=["Hola, "+p.name+". ¿Qué necesitas saber?","Me alegra verte. ¿Hablamos del trabajo o de lo que ocurre en el clan?","Te escucho. Hoy estoy "+("preocupado por nuestras reservas." if a.hunger>50 else "ocupado con mi trabajo.")][sim.rng.randi_range(0,2)]
-		_:reply="Hoy "+("me preocupan las provisiones." if a.hunger>50 else "he estado ocupado con mi trabajo.")+" ¿Qué tienes en mente?"
+		"request":reply="Te he oído. Veamos qué puedo hacer."
+		_:
+			# Contextual replies, without pretending to understand arbitrary prose.
+			var options=["Hoy "+("me preocupan las provisiones." if a.hunger>50 else "he estado ocupado con mi trabajo.")+" ¿Qué tienes en mente?"]
+			if a.energy<40:options.append("Estoy agotado. Me vendría bien descansar. ¿Qué tienes en mente?")
+			if a.traits[2]>0.5:options.append("Cuéntame algo más. ¿Qué tienes en mente?")
+			if trust<0:options.append("Aún no confío demasiado en ti. ¿Qué tienes en mente?")
+			if a.hunger<50 and a.energy>=40:options.append("Tengo un rato antes de seguir con mis tareas. ¿Qué tienes en mente?")
+			# A stable variation stream avoids changing simulation RNG when chatting.
+			reply=options[posmod(int((str(sim.s.seed)+":"+str(id)+":"+text+":"+str(sim.s.dialogue.threads[key].size())).hash()),options.size())]
 	append(sim,id,"npc",reply);sim.guide_mark(sim.GUIDE_TALK)
-	return {"text":reply,"intent":kind,"reaction":reaction,"hostile":hostile}
+	var outcome=_action(sim,id,action)
+	if not outcome.is_empty():sim.s.dialogue.threads[key].back().outcome=outcome.left(240)
+	return {"text":reply,"intent":kind,"reaction":reaction,"hostile":hostile,"action":outcome}
 
 static func context(sim,id: int) -> Dictionary:
 	var a=sim.person(id);var p=sim.player()
