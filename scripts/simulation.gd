@@ -822,6 +822,7 @@ func month():
 func _depose(challenger: Dictionary):
 	var former=player()
 	var old_house=int(s.house)
+	Craft.transfer_herd(self,old_house,int(challenger.house))
 	for a in s.agents:
 		if a.house==old_house and not a.royal:a.house=challenger.house
 	for b in s.buildings:
@@ -983,6 +984,7 @@ func _succeed(a: Dictionary, reason: String):
 	var old=player()
 	var old_house=int(s.house)
 	if old_house!=int(a.house):
+		Craft.transfer_herd(self,old_house,int(a.house))
 		for villager in s.agents:
 			if int(villager.house)==old_house and not villager.royal:villager.house=a.house;villager.loyalty=50
 		for building in s.buildings:
