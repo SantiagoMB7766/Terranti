@@ -2365,12 +2365,10 @@ func _chat(id: int):
 	_button(content,"Volver",_close_dialog);input.grab_focus()
 
 func _find_hunt():
-	var p=sim.player();var chosen_animal={};var distance=INF
-	for animal in sim.visible_fauna().animals:
-		var d=Vector2(p.x,p.y).distance_squared_to(Vector2(animal.x,animal.y))
-		if d<distance:distance=d;chosen_animal=animal
-	if chosen_animal.is_empty():_notify("No hay animales visibles en esta zona.");return
-	_animal_card(int(chosen_animal.id))
+	if sim.visible_fauna().animals.is_empty():_notify("No hay animales visibles en esta zona.");return
+	var plan=Fauna.approach(sim)
+	if plan.is_empty():_notify("No hay animales accesibles desde aquí.");return
+	_animal_card(int(plan.id))
 
 func _animal_card(id: int):
 	for animal in sim.visible_fauna().animals:
@@ -2380,20 +2378,32 @@ func _animal_card(id: int):
 		_label(content,info.name,25,GOLD,true)
 		var icon=TextureRect.new();icon.texture=Fauna.texture(animal.species);icon.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST;icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.custom_minimum_size=Vector2(128,96);icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;content.add_child(icon)
 		_paragraph(content,"Especie de esta región y fase. La caza necesita estar a tres casillas, 18 de energía y una pieza de equipo fabricada. Aporta %d alimentos y %d pieles." % [info.food,info.hide],16,TEXT)
-		_button(content,"Acercarme",func():_close_dialog();_walk_to(Vector2(animal.x,animal.y)))
+		_button(content,"Acercarme",func():
+			_close_dialog()
+			var plan=Fauna.approach(sim,id)
+			if plan.is_empty():_notify("No hay animales accesibles desde aquí.");return
+			_walk_to(plan.point))
+		var hunt_error=Fauna.hunt_error(sim,id,false)
 		var hunt=func():
 			_close_dialog()
-			if _walk_to(Vector2(animal.x,animal.y)):pending_hunt=id
-		_button(content,"Acercarse y cazar",hunt,true)
+			var error=Fauna.hunt_error(sim,id,false)
+			if not error.is_empty():_notify(error);return
+			if Fauna.hunt_error(sim,id).is_empty():_notify(Fauna.hunt(sim,id));_refresh_hud();return
+			var plan=Fauna.approach(sim,id)
+			if plan.is_empty():_notify("No hay animales accesibles desde aquí.");return
+			if _walk_to(plan.point):pending_hunt=id
+		var hunt_button=_button(content,"Acercarse y cazar",hunt,true)
+		hunt_button.disabled=not hunt_error.is_empty()
+		if hunt_button.disabled:_paragraph(content,hunt_error,13,MUTED)
 		if animal.species in Fauna.DOMESTICABLE and not Districts.outside(sim):
 			_paragraph(content,"Domesticación: 3 de grano, 20 de energía y un turno de trabajo. El animal pasa al rebaño.",14,TEXT)
 			var error=Fauna.tame_error(sim,id,false)
 			var tame_button=_button(content,"Acercarse y domesticar",func():
 				_close_dialog()
 				if Fauna.tame_error(sim,id).is_empty():_notify(Fauna.tame(sim,id));_refresh_hud();return
-				var access=_resource_access(Vector2(animal.x,animal.y))
-				if access.x<0:_notify("No hay un acceso seguro a ese recurso.");return
-				if _walk_to(access):pending_tame=id)
+				var plan=Fauna.approach(sim,id)
+				if plan.is_empty():_notify("No hay animales accesibles desde aquí.");return
+				if _walk_to(plan.point):pending_tame=id)
 			tame_button.disabled=not error.is_empty()
 			if tame_button.disabled:_paragraph(content,error,13,MUTED)
 		_button(content,"Dejarlo en paz",_close_dialog)

@@ -1205,5 +1205,8 @@
   "No tengo otro recuerdo reciente que contarte.": "I have no other recent memory to share.",
   "Tengo %d años.": "I am %d years old.",
   "Recuerdo esto: %s": "I remember this: %s",
-  "No tengo recuerdos recientes que contarte.": "I have no recent memories to share."
+  "No tengo recuerdos recientes que contarte.": "I have no recent memories to share.",
+  "No hay animales accesibles desde aquí.": "No animals are reachable from here.",
+  "No puedes cazar ahora.": "You cannot hunt right now.",
+  "Termina el trabajo actual antes de cazar.": "Finish your current work before hunting."
 }
