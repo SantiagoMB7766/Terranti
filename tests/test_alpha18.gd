@@ -60,4 +60,28 @@ func run():
 	check(not sim.Districts.outside(sim) and not sim.person(companion_id).is_empty() and sim.validate(copy(sim.s)),"Succession returns real companions home without leaving a broken travel party")
 	sim=fresh();a=sim.s.agents[4];sim.Caravan.invite(sim,int(a.id));a.health=0;sim._cleanup()
 	check(sim.s.districts.party.is_empty() and sim.validate(copy(sim.s)),"A companion's death removes their party entry and preserves a valid save")
+	# Many closer timber tiles lie on the disconnected side of a barrier.
+	var search=fresh();search.s.terrain.fill(0)
+	for y in range(search.H):
+		for x in range(1,11):search.s.terrain[y*search.W+x]=1
+		search.s.terrain[y*search.W+12]=2
+	search.s.terrain[22*search.W+55]=1;search._rebuild_nav()
+	var seeker=search.player();seeker.x=16.5;seeker.y=22.5;seeker.energy=100
+	var original=search.s.duplicate(true)
+	var target=search.Manual.resource_target(search,"wood")
+	check(target==Vector2(53.5,22.5) and not search.player_nav().get_id_path(Vector2i(16,22),Vector2i(target.floor())).is_empty(),"Personal work finds reachable timber beyond the old candidate limit")
+	check(search.s==original,"Resource BFS does not modify the save")
+	seeker.x=target.x;seeker.y=target.y
+	check(search.Manual.error(search,"wood").is_empty(),"BFS destination satisfies actual manual work range")
+	seeker.x=16.5;seeker.y=22.5;search.s.terrain[22*search.W+55]=0;search._rebuild_nav()
+	check(search.Manual.resource_target(search,"wood")==Vector2(-1,-1),"Disconnected resources return no target")
+	search.s.terrain[22*search.W+12]=0;search._rebuild_nav()
+	check(search.Manual.resource_target(search,"wood").x<12.5,"A reopened passage makes the other forest reachable")
+	search.s.crafting.fish["1"]=0
+	check(search.Manual.resource_target(search,"fish")==Vector2(-1,-1),"Depleted fish stocks stop automatic fishing routes")
+	seeker.x=63.5;seeker.y=22.5
+	check(search.Districts.cross(search,Vector2i(1,0)).begins_with("Llegas"),"Exterior fixture crosses the border")
+	var exterior=search.visible_terrain();exterior.fill(0);exterior[22*search.W+10]=1
+	search.district_nav_key="";seeker.x=1.5;seeker.y=22.5
+	check(search.Manual.resource_target(search,"wood")==Vector2(8.5,22.5),"Personal work searches the current exterior map rather than home")
 	print("TERRANTI_ALPHA18_DONE checks=%d failures=%d" % [checks,failures]);quit(1 if failures else 0)

@@ -802,22 +802,14 @@ func _find_work(job: String):
 			if _walk_to(access):pending_work=job
 			return
 		_notify("No hay un campo de cultivo terminado y accesible de tu clan.");return
-	var kind=1 if job=="wood" else 2 if job=="stone" else 3 if job=="fish" else 0
-	var origin=Vector2(p.x,p.y)
-	var candidates=[]
-	for y in range(Sim.H):
-		for x in range(Sim.W):
-			if int(sim.visible_terrain()[y*Sim.W+x])!=kind:continue
-			var point=Vector2(x+0.5,y+0.5)
-			candidates.append({"point":point,"distance":origin.distance_squared_to(point)})
-	candidates.sort_custom(func(a,b):return a.distance<b.distance)
-	for candidate in candidates.slice(0,32):
-		if candidate.distance<=2.6*2.6:
-			_notify(Manual.start(sim,job));_refresh_side();_refresh_hud();return
-		var access=_resource_access(candidate.point)
-		if access.x>=0:
-			if _walk_to(access):pending_work=job
-			return
+	if not Manual.RESOURCE_TILES.has(job) or (job=="fish" and float(sim.s.crafting.fish.get(str(int(p.house)),100))<4):
+		_notify(Manual.error(sim,job));return
+	if Manual.error(sim,job).is_empty():
+		_notify(Manual.start(sim,job));_refresh_side();_refresh_hud();return
+	var access=Manual.resource_target(sim,job)
+	if access.x>=0:
+		if _walk_to(access):pending_work=job
+		return
 	_notify("No se encontró un recurso accesible cerca. Explora el mapa o elige otro oficio.")
 
 func _build_shop():

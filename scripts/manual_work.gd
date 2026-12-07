@@ -5,6 +5,45 @@ const Checks=preload("res://scripts/state_checks.gd")
 const Land=preload("res://scripts/land_use.gd")
 const DURATIONS={"food":4.0,"wood":6.0,"stone":8.0,"fish":6.0,"farm":6.0}
 const TASKS={"food":"Recolectar","wood":"Cortar madera","stone":"Extraer piedra","fish":"Pescar","farm":"Cultivar"}
+const RESOURCE_TILES={"food":0,"wood":1,"stone":2,"fish":3}
+const CARDINAL=[Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]
+
+static func resource_near(sim,tiles: Array,position: Vector2,kind: int) -> bool:
+	var cell=Vector2i(position.floor())
+	for dy in range(-2,3):
+		for dx in range(-2,3):
+			var x=cell.x+dx;var y=cell.y+dy
+			if sim._inside(x,y) and int(tiles[y*sim.W+x])==kind and Vector2(x+0.5,y+0.5).distance_squared_to(position)<=2.6*2.6:return true
+	return false
+
+# One bounded BFS over the actual player map. Cardinal reachability is
+# equivalent to the no-corner-cutting A* graph; the chosen cell minimizes
+# cardinal steps to a legal work position. A* still builds the walk route.
+static func resource_target(sim,job: String) -> Vector2:
+	if not RESOURCE_TILES.has(job) or not availability(sim).is_empty():return Vector2(-1,-1)
+	var p=sim.player()
+	if job=="fish" and float(sim.s.crafting.fish.get(str(int(p.house)),100))<4:return Vector2(-1,-1)
+	var origin=Vector2(p.x,p.y);var start=Vector2i(origin.floor())
+	var grid=sim.player_nav()
+	if not sim._inside(start.x,start.y) or grid.is_point_solid(start):return Vector2(-1,-1)
+	var tiles=sim.visible_terrain();var kind=int(RESOURCE_TILES[job]);var width=int(sim.W);var size=width*int(sim.H)
+	var queue=PackedInt32Array();queue.resize(size)
+	var seen=PackedByteArray();seen.resize(size)
+	var initial=start.y*width+start.x
+	queue[0]=initial;seen[initial]=1
+	var head=0;var tail=1
+	while head<tail:
+		var index=int(queue[head]);head+=1
+		var cell=Vector2i(index%width,int(index/width))
+		var position=Vector2(cell)+Vector2(0.5,0.5)
+		if resource_near(sim,tiles,position,kind):return position
+		for offset in CARDINAL:
+			var next=cell+offset
+			if not sim._inside(next.x,next.y):continue
+			var other=next.y*width+next.x
+			if seen[other] or grid.is_point_solid(next):continue
+			seen[other]=1;queue[tail]=other;tail+=1
+	return Vector2(-1,-1)
 
 static func valid(v) -> bool:
 	if not v is Dictionary:return false
@@ -32,12 +71,9 @@ static func error(sim,job: String) -> String:
 		if sim.Districts.outside(sim) or a.age<16 or sim.era_for(int(a.house))<2:return "El cultivo personal requiere un adulto y la agricultura desbloqueada en el poblado."
 		if Land.working_field(sim,a).is_empty():return "Acércate a un campo de cultivo terminado de tu clan."
 		return ""
-	var tile=1 if job=="wood" else 2 if job=="stone" else 3 if job=="fish" else 0
+	var tile=int(RESOURCE_TILES[job])
 	if job=="fish" and float(sim.s.crafting.fish.get(str(int(a.house)),100))<4:return "Quedan pocos peces. Deja que el agua se recupere."
-	for dy in range(-2,3):
-		for dx in range(-2,3):
-			var x=int(a.x)+dx;var y=int(a.y)+dy
-			if sim._inside(x,y) and Vector2(x+0.5,y+0.5).distance_to(Vector2(a.x,a.y))<=2.6 and int(sim.visible_terrain()[y*sim.W+x])==tile:return ""
+	if resource_near(sim,sim.visible_terrain(),Vector2(a.x,a.y),tile):return ""
 	return "Acércate al agua para pescar." if job=="fish" else "Acércate a un lugar con "+("árboles" if job=="wood" else "piedra" if job=="stone" else "pastos")+" para trabajar."
 
 static func apply(sim,job: String) -> String:
