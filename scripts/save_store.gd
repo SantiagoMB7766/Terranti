@@ -156,6 +156,14 @@ static func delete_slot(slot: int, directory: String="user://saves") -> bool:
 				last_error="No se pudo borrar uno de los archivos de esta historia.";return false
 	return true
 
+# Temporary alpha policy requested by the owner: only the three known slots.
+static func reset_playtest(directory: String="user://saves") -> bool:
+	var failed=false
+	for slot in [1,2,3]:
+		if not delete_slot(slot,directory):failed=true
+	if failed:last_error="No se pudieron borrar todos los guardados de prueba."
+	return not failed
+
 static func requested_reset(directory: String="user://saves",marker: String="user://slot1-reset-016.done") -> bool:
 	# Santi explicitly requested deleting slot one. An independent marker prevents
 	# another deletion if older game versions rewrite preferences.cfg afterwards.

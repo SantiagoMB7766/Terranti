@@ -112,7 +112,7 @@ var creator_body: BoxContainer
 var creator_map_panel: PanelContainer
 var creator_right: PanelContainer
 var creator_form_scroll: ScrollContainer
-var last_save_text="Aún sin guardar"
+var last_save_text=""
 var focus_was_running=false
 var alert_kind=""
 var alert_button: Button
@@ -131,7 +131,9 @@ func _ready():
 	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 	preferences.load_settings()
 	Language.use(str(preferences.values.language))
-	## La revisión de rendimiento no borra partidas, ni siquiera en el primer arranque.
+	# This policy is temporary, for alpha testing only.
+	smoke_mode=smoke_mode or "--smoke-ui" in OS.get_cmdline_user_args()
+	var fresh_start=smoke_mode or "--keep-saves" in OS.get_cmdline_user_args() or Save.reset_playtest()
 	
 	Engine.max_fps=30 if preferences.values.eco else 60
 	get_tree().root.content_scale_factor=1.13 if preferences.values.large_text else 1.0
@@ -165,6 +167,7 @@ func _ready():
 	toast_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM);toast_panel.offset_left=-300;toast_panel.offset_right=300;toast_panel.offset_top=-160;toast_panel.offset_bottom=-103
 	toast=Label.new();toast.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;toast.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;toast.add_theme_font_size_override("font_size",14);toast.add_theme_color_override("font_color",GOLD);toast.mouse_filter=Control.MOUSE_FILTER_IGNORE;toast_panel.add_child(toast);toast_panel.hide()
 	_main_menu()
+	if not fresh_start:_notify(Save.last_error)
 	if "--smoke-ui" in OS.get_cmdline_user_args():
 		smoke_mode=true;preferences.values.advanced=true
 		await get_tree().process_frame
@@ -299,7 +302,7 @@ func _main_menu():
 	var languages=_hbox(col,8);languages.alignment=BoxContainer.ALIGNMENT_CENTER
 	for entry in [["es","Español"],["en","English"]]:
 		var code=str(entry[0]);var button=_button(languages,entry[1],func():_language(code));button.custom_minimum_size=Vector2(100,34);button.disabled=code==Language.locale
-	var version=_label(col,"Alfa 0.21",11,Color("564d3c"));version.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	var version=_label(col,"Alfa 0.21 · Las partidas se borran al reiniciar" if not smoke_mode and "--keep-saves" not in OS.get_cmdline_user_args() else "Alfa 0.21",11,Color("564d3c"));version.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	_responsive_title()
 	Language.refresh(self)
 
@@ -344,7 +347,10 @@ func _show_help():
 func _help_topic(index: int):
 	var topic=Guide.TOPICS[index];var content=_dialog(topic[0],600)
 	_paragraph(content,topic[0],24,GOLD,true);_paragraph(content,topic[1],17,TEXT)
-	if mode=="play":_button(content,"Abrir "+str(topic[2]),func():_close_dialog();_open_tab(str(topic[2])),true)
+	if str(topic[2])=="Ajustes":_button(content,"Configurar conversaciones",_settings,true)
+	elif mode=="play":
+		var open=_button(content,"Abrir "+str(topic[2]),func():_close_dialog();_open_tab(str(topic[2])),true)
+		open.disabled=not Journey.available(sim,str(topic[2]),bool(preferences.values.advanced))
 
 func _creator():
 	mode="creator";_clear()
@@ -497,7 +503,8 @@ func _confirm_slot_overwrite(seed_value: int):
 func _start_foundation(seed_value: int):
 	sim.create(clan_input.text,name_input.text,look,chosen.x,chosen.y,difficulty_input.selected,seed_value)
 	paused=false;month_clock=0;selected=0
-	_play();_save();_welcome()
+	sim.s.onboarding_seen=true
+	_play();_save(true)
 
 
 func _continue_slot(slot: int):
@@ -540,6 +547,7 @@ func _resource_chip(parent, key: String, title: String):
 
 func _play():
 	context_history.clear()
+	last_save_text=""
 	mode="play";game_over_shown=false;_clear();current_tab="Pueblo";selected=0;selected_building=0;paused=false;speed=1.0;month_clock=clampf(float(sim.s.get("month_progress",0)),0,19.99);ui_clock=0;save_clock=0;step_clock=0;autosave_dirty=true
 	walk_route.clear();pending_work="";pending_hunt=0;pending_tame=0;pending_exit=Vector2i.ZERO;selected_resource="";bottom_buttons.clear();resource_labels.clear()
 	world=WorldView.new();shell.add_child(world);world.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);world.attach(sim)
@@ -641,18 +649,18 @@ func _refresh_guide():
 			guide_text.text="Camina por el poblado con WASD o clic sobre suelo libre."
 			guide_action.text="Centrar personaje"
 		Sim.GUIDE_TALK:
-			guide_text.text="Selecciona a un habitante y habla con él."
+			guide_text.text="Selecciona un habitante, pulsa Escribir y saluda. No necesitas instalar IA."
 			guide_action.text="Ver habitantes"
 		Sim.GUIDE_WORK:
-			guide_text.text="Aporta recursos con tu propio trabajo."
+			guide_text.text="Recolecta comida: acércate al recurso y espera a terminar el trabajo."
 			guide_action.text="Ir a recolectar"
 		Sim.GUIDE_BUILD:
-			guide_text.text="Ordena tu primera obra (no un camino)." if sim.can_govern() else "Recupera el trono para ordenar una obra."
+			guide_text.text="Elige una vivienda y colócala en verde. Un constructor la terminará." if sim.can_govern() else "Recupera el trono para ordenar una obra."
 			guide_action.text="Construir" if sim.can_govern() else "Ver poblado"
 		_:
 			var next=Guide.next(sim)
 			guide_progress.text=next.title;guide_text.text=next.text
-			guide_action.text="Ver cómo avanzar"
+			guide_action.text="Abrir "+str(next.tab)
 
 func _guide_jump():
 	if Districts.outside(sim):_districts();return
@@ -661,7 +669,10 @@ func _guide_jump():
 		Sim.GUIDE_TALK:_open_tab("Habitantes")
 		Sim.GUIDE_WORK:_find_work("food")
 		Sim.GUIDE_BUILD:_open_tab("Construir" if sim.can_govern() else "Pueblo")
-		_:_show_help()
+		_:
+			var next=Guide.next(sim)
+			if Journey.available(sim,str(next.tab),bool(preferences.values.advanced)):_open_tab(str(next.tab))
+			else:_show_help()
 
 func _center_player():
 	world.follow=true
@@ -678,6 +689,7 @@ func _hide_context():
 
 func _open_tab(tab: String):
 	if not Journey.available(sim,tab,bool(preferences.values.advanced)):_notify("Primero completa los pasos de la guía. Esta opción aparecerá después.");return
+	Guide.mark(sim,tab)
 	if tab=="Comarcas":_districts();return
 	if tab=="Mundo":_planet();return
 	if tab=="Investigación":_research_tree();return
@@ -738,7 +750,12 @@ func _advance_walk(dt: float):
 		if not pending_work.is_empty():_notify(Manual.start(sim,pending_work))
 		var direction=pending_exit;var hunt=pending_hunt;var tame=pending_tame
 		_cancel_walk()
-		if direction!=Vector2i.ZERO:_notify(Districts.cross(sim,direction));_sync_district()
+		if direction!=Vector2i.ZERO:
+			var before=Districts.current(sim)
+			var message=Districts.cross(sim,direction)
+			if Districts.current(sim)==before:_notify(message)
+			elif not Districts.outside(sim):_notify("Has vuelto al poblado.")
+			_sync_district()
 		if hunt>0:_notify(Fauna.hunt(sim,hunt))
 		if tame>0:_notify(Fauna.tame(sim,tame))
 		_refresh_hud()
@@ -911,7 +928,7 @@ func _refresh_hud():
 	if is_instance_valid(save_status):
 		var action=sim.s.get("manual_action",{})
 		save_status.text=("%s · %d%%" % [Manual.TASKS[action.job],int(float(action.progress)/action.duration*100)]) if not action.is_empty() else last_save_text
-	if Districts.outside(sim) and is_instance_valid(save_status):save_status.text=Districts.label(sim)+" · %d raciones" % int(sim.s.districts.bag.food)
+	if Districts.outside(sim) and is_instance_valid(save_status):save_status.text="%d raciones · C: mochila" % int(sim.s.districts.bag.food)
 	if is_instance_valid(alert_button):_refresh_alert()
 	_refresh_guide()
 	council_button.text="Consejo !" if not sim.s.pending.is_empty() and sim.can_govern() else "Consejo"
@@ -1347,7 +1364,7 @@ func _save(quiet: bool=false) -> bool:
 	if sim.s.is_empty() or smoke_mode:return false
 	sim.s.month_progress=month_clock
 	if Save.save_state(sim,Save.autosave_path(save_slot) if quiet else Save.slot_path(save_slot)):
-		autosave_dirty=false;save_clock=0;last_save_text=("Autoguardado" if quiet else "Guardado")+" · "+Time.get_time_string_from_system().left(5)
+		autosave_dirty=false;save_clock=0;last_save_text="" if quiet else "Guardado · "+Time.get_time_string_from_system().left(5)
 		if not quiet:_notify("Partida %d guardada. Se conservan hasta dos copias anteriores." % save_slot)
 		return true
 	_notify(Save.last_error+" La partida sigue abierta.")
@@ -1537,8 +1554,11 @@ func _settings():
 		content.add_child(check)
 	_button(content,"Alternar pantalla completa · F11",_toggle_fullscreen)
 	_paragraph(content,"En pantalla táctil: toca para seleccionar o caminar; arrastra para mover el mapa y separa dos dedos para ampliar. Con mando: palanca izquierda para caminar, X para hablar y Start para abrir el menú.",14)
-	_section(content,"Conversación libre en este equipo")
-	_paragraph(content,"Usa un modelo de lenguaje instalado en Ollama. Conversa con libertad y puede proponer acciones que el juego comprueba. Sin modelo, la conversación sigue siendo sencilla.",14)
+	_section(content,"Conversaciones")
+	_paragraph(content,"La IA integrada responde sin descargas ni esperas de red. Ollama es opcional, para lenguaje más libre.",14)
+	var external=CheckButton.new();external.text="Usar Ollama (opcional)";external.button_pressed=bool(preferences.values.local_external);content.add_child(external)
+	external.toggled.connect(func(enabled):preferences.set_value("local_external",enabled))
+	_paragraph(content,"Si Ollama tarda más de 6 segundos al conversar, se usa la respuesta integrada. Prepara el modelo aquí antes de jugar.",13,MUTED)
 	var model=LineEdit.new();model.text=str(preferences.values.local_model);model.placeholder_text="Nombre del modelo local instalado";model.custom_minimum_size=Vector2(230,44);content.add_child(model)
 	model.text_changed.connect(func(value):preferences.set_value("local_model",value.strip_edges().left(100)))
 	var compact_model=CheckButton.new();compact_model.text="Reducir retención del modelo local";compact_model.custom_minimum_size.y=44
@@ -1642,15 +1662,6 @@ func _apply_history(replacement, slot: int, recovered: bool):
 	if recovered:
 		paused=true;_refresh_hud()
 		_notify("Copia anterior recuperada. La partida está en pausa para que puedas revisarla.")
-
-func _welcome():
-	if smoke_mode or bool(sim.s.get("onboarding_seen",true)):return
-	sim.s.onboarding_seen=true
-	var content=_dialog("Tu primera hoguera",590)
-	_paragraph(content,"Bienvenido al clan",28,GOLD)
-	_paragraph(content,"Empieza por caminar y conocer a tu gente. Después recoge algo de comida y construye una vivienda. La guía te acompañará paso a paso.",17,TEXT)
-	_paragraph(content,"Las demás opciones aparecerán cuando las necesites. Puedes pausar en cualquier momento.",14)
-	_button(content,"Empezar",func():pending_modal_pause=false;_close_dialog(),true)
 
 func _talk_nearby():
 	if paused or is_instance_valid(modal):return
@@ -1862,9 +1873,10 @@ func _exit_to(direction: Vector2i):
 		var path=grid.get_id_path(origin,cell)
 		if (not path.is_empty() or cell==origin) and path.size()<distance:distance=path.size();best=Vector2(cell)+Vector2(0.5,0.5)
 	if best.x<0:_notify("No hay un sendero transitable hasta ese borde. Prueba otra salida.");return
-	if _walk_to(best):pending_exit=direction;_notify("Caminas hacia la salida. Cruzarás al llegar; moverte cancela el trayecto.")
+	if _walk_to(best):pending_exit=direction
 
 func _districts(preferred: Vector2i=Vector2i.ZERO):
+	Guide.mark(sim,"Comarcas")
 	Districts.ensure(sim)
 	if Districts.Visit.active(sim):_foreign_journey();return
 	var content=_dialog("Comarcas · mochila y caminos",640)
@@ -1911,6 +1923,7 @@ func _more_panel():
 	_button(side,"Centrar mi personaje · F",_center_player)
 
 func _planet(code: String=""):
+	Guide.mark(sim,"Mundo")
 	Planet.ensure(sim)
 	var content=_dialog("Mundo · caminos por descubrir",940)
 	_button(content,"Explorar a pie · comarcas del poblado",func():_districts(),true)
@@ -2148,10 +2161,10 @@ func _foreign_chat(id: int):
 	var content=_dialog("Conversación · "+str(profile.name),620)
 	_foreign_identity_header(content,Districts.Visit.resident(sim,id),profile)
 	var history=_vbox(content,8)
-	var status=_paragraph(content,"Conversación libre con el modelo local. El comercio se realiza desde la ficha del habitante.",14)
+	var status=_paragraph(content,"",14)
 	var input=LineEdit.new();input.placeholder_text="Escribe a "+str(profile.name)+"…";input.max_length=300;content.add_child(input)
 	var send=_button(content,"Enviar",func():pass,true)
-	var model=str(preferences.values.get("local_model",""))
+	var model=str(preferences.values.local_model) if preferences.values.local_external else ""
 	var pending={"request":null,"started":0}
 	var cancel=_button(content,"Cancelar espera",func():
 		if is_instance_valid(pending.request):pending.request.abort())
@@ -2165,16 +2178,18 @@ func _foreign_chat(id: int):
 			var bubble=PanelContainer.new();history.add_child(bubble);bubble.add_theme_stylebox_override("panel",_style(Color("31453b") if turn.who=="player" else Color("1b2d27"),Color("526451"),3))
 			var column=_vbox(bubble,2);_label(column,turn.speaker,12,GOLD);_paragraph(column,turn.text,16,TEXT)
 	render.call()
-	if model.is_empty():
-		send.disabled=true;input.editable=false;status.text=Language.text("Activa un modelo local en Ajustes para conversar con habitantes extranjeros.")
-		_button(content,"Activar conversación libre",func():_close_dialog();_settings())
 	var submit=func():
 		var message=input.text.strip_edges()
 		if message.is_empty() or send.disabled:return
+		if model.is_empty():
+			if ForeignDialogue.record(sim,id,message,ForeignDialogue.quick_reply(sim,id,message)):
+				input.clear();autosave_dirty=true;status.text="";render.call();input.grab_focus()
+			else:status.text=Language.text("Ese habitante no está aquí.")
+			return
 		var session=sim;var actor=int(sim.s.player);var window=modal;var v=Districts.Visit.state(sim);var destination=str(v.target);var clan_index=int(v.clan)
 		var turns=ForeignDialogue.history(sim,id);turns.append({"who":"player","text":message})
 		send.disabled=true;input.editable=false;cancel.show();status.text=Language.text("Esperando al modelo local… %d s" % 0)
-		var narrator=Narrator.new();narrator.low_memory=bool(preferences.values.local_low_memory);add_child(narrator);pending.request=narrator;pending.started=Time.get_ticks_msec();timer.start()
+		var narrator=Narrator.new();narrator.low_memory=bool(preferences.values.local_low_memory);narrator.response_timeout=6.0;add_child(narrator);pending.request=narrator;pending.started=Time.get_ticks_msec();timer.start()
 		var on_hide=func():
 			if not window.visible and is_instance_valid(narrator):narrator.abort()
 		window.visibility_changed.connect(on_hide)
@@ -2184,7 +2199,9 @@ func _foreign_chat(id: int):
 		if not is_instance_valid(window) or session!=sim or int(sim.s.player)!=actor:return
 		timer.stop();send.disabled=false;input.editable=true;cancel.hide()
 		if window!=modal or not window.visible:status.text=Language.text("Petición cancelada.");return
-		if reply.is_empty():status.text=Language.text(detail);input.grab_focus();return
+		if reply.is_empty():
+			if detail=="Petición cancelada.":status.text=Language.text(detail);input.grab_focus();return
+			reply=ForeignDialogue.quick_reply(sim,id,message)
 		var current=Districts.Visit.state(sim)
 		if current.get("target")!=destination or int(current.get("clan",-1))!=clan_index or not ForeignDialogue.record(sim,id,message,reply):
 			status.text=Language.text("Ese habitante no está aquí.");return
@@ -2293,16 +2310,16 @@ func _chat(id: int):
 	render.call()
 	var submit=func():
 		if input.text.strip_edges().is_empty() or send.disabled:return
-		var message=input.text;input.clear();var model=str(preferences.values.get("local_model",""));var answer={}
+		var message=input.text;input.clear();var model=str(preferences.values.local_model) if preferences.values.local_external else "";var answer={}
 		if model.is_empty():
 			answer=sim.chat(id,message)
 			if answer.has("error"):status.text=answer.error;return
-			status.text=answer.reaction if not answer.reaction.is_empty() else "Conversación sencilla. Activa un modelo local en Ajustes para conversar libremente."
+			status.text=answer.action if not answer.action.is_empty() else answer.reaction
 		else:
 			send.disabled=true;input.editable=false;input.text=message;cancel.show();status.text=Language.text("Esperando al modelo local… %d s" % 0)
 			var window=modal;var session=sim;var actor=int(sim.s.player)
 			var turns=sim.s.dialogue.threads.get(str(id),[]).filter(func(turn):return int(turn.get("actor",actor))==actor);turns.append({"who":"player","text":message})
-			var narrator=Narrator.new();narrator.low_memory=bool(preferences.values.local_low_memory);add_child(narrator);pending.request=narrator;pending.started=Time.get_ticks_msec();timer.start()
+			var narrator=Narrator.new();narrator.low_memory=bool(preferences.values.local_low_memory);narrator.response_timeout=6.0;add_child(narrator);pending.request=narrator;pending.started=Time.get_ticks_msec();timer.start()
 			var on_hide=func():
 				if not window.visible and is_instance_valid(narrator):narrator.abort()
 			window.visibility_changed.connect(on_hide)
@@ -2313,14 +2330,13 @@ func _chat(id: int):
 			timer.stop();send.disabled=false;input.editable=true;cancel.hide()
 			if window!=modal or not window.visible:
 				status.text=Language.text("Petición cancelada.");return
-			if value.is_empty():status.text=Language.text(detail);input.grab_focus();return
+			if value.is_empty() and detail=="Petición cancelada.":status.text=Language.text(detail);input.grab_focus();return
 			input.clear()
-			answer=Dialogue.apply_model(sim,id,message,value)
+			answer=sim.chat(id,message) if value.is_empty() else Dialogue.apply_model(sim,id,message,value)
 			if answer.has("error"):status.text=answer.error;input.text=message;return
 			status.text=answer.action if not answer.action.is_empty() else answer.reaction
 		autosave_dirty=true;render.call();Language.refresh(self);input.grab_focus()
 	send.pressed.connect(submit);input.text_submitted.connect(func(_text):submit.call())
-	if str(preferences.values.local_model).is_empty():_button(content,"Activar conversación libre",_settings)
 	_button(content,"Volver",_close_dialog);input.grab_focus()
 
 func _find_hunt():
@@ -2359,6 +2375,7 @@ func _animal_card(id: int):
 		return
 
 func _research_tree():
+	Guide.mark(sim,"Investigación")
 	Research.ensure(sim)
 	var content=_dialog("Árbol de investigación",960)
 	_paragraph(content,"Elige el desarrollo del clan",25,GOLD,true)

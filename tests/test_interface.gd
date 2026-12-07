@@ -24,7 +24,7 @@ func run():
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--visual-output="):output=arg.trim_prefix("--visual-output=")
 	if not output.is_empty():DirAccess.make_dir_recursive_absolute(output)
-	app=load("res://main.tscn").instantiate();root.add_child(app);app.smoke_mode=true
+	app=load("res://main.tscn").instantiate();app.smoke_mode=true;root.add_child(app)
 	app.preferences.values.auto_pause=false
 	app.preferences.values.local_model=""
 	app.preferences.values.advanced=true

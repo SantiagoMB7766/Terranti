@@ -43,7 +43,19 @@ func run():
 	var layers=[{"kind":"agent","y":20.0},{"kind":"animal","y":18.0},{"kind":"building","y":19.0}]
 	layers.sort_custom(painter.depth_before)
 	check(layers[0].kind=="animal" and layers[1].kind=="building" and layers[2].kind=="agent","Mixed world entities use the same depth order")
-	app=load("res://main.tscn").instantiate();root.add_child(app);app.smoke_mode=true;app.preferences.values.auto_pause=false;app.preferences.values.advanced=false;app.preferences.values.local_model=""
+	var art=preload("res://scripts/building_art.gd")
+	var fire_rect=art.world_rect("hearth",0,Vector2(20,23))
+	check(painter.building_depth(23.0)==24.0 and fire_rect.end.y==24*28 and fire_rect.size.x==38.0,"Hearth is compact and its ground anchor matches its render depth")
+	var near_fire=[{"kind":"agent","y":24.2},{"kind":"building","y":painter.building_depth(23.0)},{"kind":"agent","y":23.7}]
+	near_fire.sort_custom(painter.depth_before)
+	check(near_fire[1].kind=="building" and near_fire[2].y==24.2,"A person standing in front of the fire is drawn in front")
+	check(painter.depth_before({"kind":"building","y":24.0},{"kind":"agent","y":24.0}),"A person on the same baseline remains visible")
+	check(art.resolve("hearth",0)==art.resolve("hearth",0),"Hearth texture is cached")
+	var tent_image=art.texture("tent",0).get_image();var store_image=art.texture("store",0).get_image()
+	check(tent_image.get_data()!=store_image.get_data() and tent_image.get_pixel(24,33).a>0 and tent_image.get_pixel(1,1).a==0,"Early shelter and storage are distinct grounded sprites")
+	check(art.resolve("tent",0)!=art.resolve("tent",6) and art.resolve("store",0)!=art.resolve("store",6),"Early buildings retain their later architectural variants")
+	check(art.world_rect("tent",0,Vector2(20,23)).end.y==24*28 and art.world_rect("store",0,Vector2(20,23)).end.y==24*28,"Redrawn buildings retain the ground anchor")
+	app=load("res://main.tscn").instantiate();app.smoke_mode=true;root.add_child(app);app.preferences.values.auto_pause=false;app.preferences.values.advanced=false;app.preferences.values.local_model=""
 	for dimensions in [Vector2i(1360,850),Vector2i(720,1280),Vector2i(1280,720)]:
 		root.size=dimensions;await settle()
 		for locale in ["es","en"]:
@@ -57,6 +69,15 @@ func run():
 			check(app.bottom_buttons.size()==4 and not app.council_button.visible,"A new story has four primary actions "+locale+str(dimensions))
 			check(not app.resource_labels.knowledge.get_parent().get_parent().get_parent().visible,"Knowledge is hidden before the first steps "+locale+str(dimensions))
 			await capture("simple_village_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			var player=app.sim.player();var origin=Vector2(player.x,player.y)
+			player.x=20.5;player.y=24.2;app.world.camera=Vector2(20.5,24.0);app.world.follow=false
+			await settle()
+			await capture("hearth_depth_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			app.world.set_zoom(2.0,app.world.size*0.5);app.world.camera=Vector2(20.5,23.0)
+			await settle()
+			await capture("early_settlement_detail_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			app.world.set_zoom(1.35,app.world.size*0.5)
+			player.x=origin.x;player.y=origin.y;app.world.follow=true
 			app._open_tab("Pueblo");await settle()
 			var residents_button=button_with_source(app.side,"Conocer a los habitantes")
 			check(residents_button!=null,"First steps offer the residents list")

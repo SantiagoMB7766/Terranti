@@ -29,7 +29,7 @@ var simulation
 var ground: ImageTexture
 var scenery=[]
 var camera=Vector2(20,23)
-var zoom=1.15
+var zoom=1.35
 var motion={}
 var overview_cache={}
 var follow=true
@@ -247,7 +247,7 @@ func _draw():
 	if visit.arrived(simulation):
 		var layout=visit.layout(simulation)
 		for b in layout.buildings:
-			if visible_world.has_point(Vector2(b.cell)):drawn.append({"y":float(b.cell.y)+1.5,"kind":"foreign_building","data":b,"era":layout.era})
+			if visible_world.has_point(Vector2(b.cell)):drawn.append({"y":building_depth(float(b.cell.y)),"kind":"foreign_building","data":b,"era":layout.era})
 		for row in layout.residents:
 			var point=visit.position(simulation,row)
 			if visible_world.has_point(point):drawn.append({"y":point.y,"kind":"foreign_resident","data":row,"era":layout.era,"point":point})
@@ -260,7 +260,7 @@ func _draw():
 	for tree in scenery:
 		if visible_world.has_point(tree.pos/Sim.TILE) and not cleared_cells.has(Vector2i((tree.pos/Sim.TILE).round())):drawn.append(tree)
 	for b in buildings:
-		if b.kind not in ["road","farm"] and visible_world.has_point(Vector2(b.x,b.y)):drawn.append({"y":float(b.y)+1.5,"kind":"building","data":b})
+		if b.kind not in ["road","farm"] and visible_world.has_point(Vector2(b.x,b.y)):drawn.append({"y":building_depth(float(b.y)),"kind":"building","data":b})
 	for a in agents:
 		if a.health>0 and not (a.id!=simulation.s.player and not simulation.Caravan.away(simulation,int(a.id)) and simulation.Planet.away(simulation,int(a.id))) and visible_world.has_point(Vector2(a.x,a.y)):drawn.append({"y":float(a.y),"kind":"agent","data":a})
 	# Animals share the same painter's order as residents and structures.
@@ -296,6 +296,7 @@ func _draw():
 		var texture=Portrait.texture(a.look,a.id==simulation.s.ruler,a.age<16,pose,Civ.era_for(simulation,int(a.house)),str(a.role),move.facing)
 		var scale=0.88 if a.age<12 else 1.12
 		var rect=Rect2(pos-Vector2(12,29)*scale,Vector2(24,32)*scale)
+		draw_colored_polygon(PackedVector2Array([pos+Vector2(-10,1),pos+Vector2(-6,-2),pos+Vector2(6,-2),pos+Vector2(10,1),pos+Vector2(6,4),pos+Vector2(-6,4)]),Color(0.05,0.10,0.06,0.20))
 		draw_texture_rect(texture,rect,false)
 		if a.id==selected or a.id==simulation.s.player:
 			draw_arc(pos+Vector2(0,2),14 if a.id==selected else 10,0,TAU,24,Color("f5d78b"),1.2)
@@ -380,8 +381,13 @@ func _draw():
 			draw_rect(Rect2(size.x*0.5-245,136,490,35),Color(0.17,0.10,0.08,0.94))
 			draw_string(get_theme_default_font(),Vector2(size.x*0.5-235,158),reason,HORIZONTAL_ALIGNMENT_LEFT,470,12,Color("f0b7a7"))
 
+# Draw and select from the same ground baseline, not the resting spot.
+static func building_depth(y: float) -> float:
+	return y+1.0
+
 static func depth_before(a: Dictionary,b: Dictionary) -> bool:
-	return float(a.y)<float(b.y)
+	if float(a.y)!=float(b.y):return float(a.y)<float(b.y)
+	return a.kind in ["building","foreign_building","tree"] and b.kind not in ["building","foreign_building","tree"]
 
 func _building(b: Dictionary,herd_count: int=0):
 	var p=Vector2(b.x,b.y)*Sim.TILE
@@ -392,7 +398,7 @@ func _building(b: Dictionary,herd_count: int=0):
 		draw_texture_rect(texture,Rect2(p,Vector2(28,28)),false,Color(1,1,1,alpha))
 		return
 	var rect=Art.world_rect(str(b.kind),Civ.era_for(simulation,int(b.house)),Vector2(b.x,b.y))
-	if b.kind not in ["farm","livestock_pen"]:draw_ellipse_shadow(Vector2(b.x+0.5,b.y+1)*Sim.TILE)
+	if b.kind not in ["farm","livestock_pen","hearth"]:draw_ellipse_shadow(Vector2(b.x+0.5,b.y+1)*Sim.TILE)
 	draw_texture_rect(texture,rect,false,Color(1,1,1,alpha))
 	if int(b.id)==selected_building:draw_arc(p+Vector2(0,29),25,0,TAU,32,Color("ffe3a0"),2)
 	if float(b.progress)<1:
@@ -407,11 +413,11 @@ func _building(b: Dictionary,herd_count: int=0):
 	if float(b.get("integrity",100))<100:
 		draw_rect(Rect2(p+Vector2(-24,29),Vector2(48,3)),Color("4d3d32"))
 		draw_rect(Rect2(p+Vector2(-24,29),Vector2(48*float(b.integrity)/100.0,3)),Color("d6a573"))
-	if b.kind=="hearth" and float(b.progress)>=1.0:
+	if b.kind=="hearth" and float(b.progress)>=1.0 and not reduced_motion:
 		# Small rising sparks, no particle nodes or post-processing.
 		for i in range(3):
 			var t=fposmod(clock*0.65+i*0.33,1.0)
-			var spark=p+Vector2(sin(t*5+i)*8,5-t*36)
+			var spark=p+Vector2(14+sin(t*5+i)*5,10-t*18)
 			draw_rect(Rect2(spark,Vector2(2,2)),Color(1.0,0.72,0.30,(1.0-t)*0.75))
 	if b.kind in ["hearth","camp"]:
 		var house_id=int(b.house)
@@ -499,10 +505,11 @@ func _tap(position: Vector2, force_move: bool=false):
 	var building_id=0;front=-INF
 	for b in simulation.visible_buildings():
 		if b.kind=="road":continue
-		if Art.world_rect(str(b.kind),Civ.era_for(simulation,int(b.house)),Vector2(b.x,b.y)).has_point(pixel) and b.y>front:
-			building_id=int(b.id);front=float(b.y)
+		var depth=building_depth(float(b.y))
+		if Art.world_rect(str(b.kind),Civ.era_for(simulation,int(b.house)),Vector2(b.x,b.y)).has_point(pixel) and depth>front:
+			building_id=int(b.id);front=depth
 
-	if selected_agent>0 and (building_id==0 or agent_depth>front+1.5):
+	if selected_agent>0 and (building_id==0 or agent_depth>=front):
 		selected=selected_agent;selected_building=0;agent_selected.emit(selected);return
 	if building_id>0:
 		selected=0;selected_building=building_id;building_selected.emit(building_id);return
