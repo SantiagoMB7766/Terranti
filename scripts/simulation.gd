@@ -842,7 +842,7 @@ func _depose(challenger: Dictionary):
 	for a in s.agents:
 		if a.raid==old_house:a.raid=int(s.house);a.next_think=0
 	s.families[challenger.house-1].leader=challenger.id
-	s.exiled=true;s.support=8.0;s.legitimacy=42.0;s.personal_food=10.0;s.last_job=-1;s.pending={}
+	s.exiled=true;s.support=8.0;s.legitimacy=42.0;s.personal_food=10.0;s.last_job=-1;s.pending={};s.regent=0
 	s.chapter+=1
 	log_event("El consejo derroca a "+former.name+". "+challenger.name+" ocupa el trono. Ahora controlas al antiguo gobernante como ciudadano.","politics")
 
@@ -953,6 +953,9 @@ func _citizen_succession(former: Dictionary):
 	var heir=children[0]
 	s.player=heir.id;s.chapter+=1;s.stats.succession+=1
 	s.exiled=true;s.support=maxf(5,float(s.get("support",0))*0.55)
+	s.regent=0;s.pending={};s.requests.clear()
+	# The next heir belongs to the new protagonist, not their predecessor.
+	_update_dynastic_heir()
 	heir.role="Ciudadano"
 	remember(heir,"Heredó la causa de "+former.name+" y la memoria de su casa.",2)
 	log_event(heir.name+" continúa la historia familiar fuera del trono.","succession")
@@ -974,7 +977,13 @@ func living_children(id: int) -> Array:
 	if parent.is_empty():return out
 	for a in s.agents:
 		if a.health>0 and a.id!=id and (parent.children.has(int(a.id)) or a.parents.has(id)):out.append(a)
-	out.sort_custom(func(a,b):return a.id!=b.id and (a.id==s.heir or (b.id!=s.heir and a.age>b.age)))
+	# Equal ages (including twins) use identity as a stable final tie-break.
+	out.sort_custom(func(a,b):
+		if a.id==b.id:return false
+		if a.id==s.heir:return true
+		if b.id==s.heir:return false
+		if a.age!=b.age:return a.age>b.age
+		return int(a.id)<int(b.id))
 	return out
 
 func eligible_heirs() -> Array:
@@ -982,6 +991,10 @@ func eligible_heirs() -> Array:
 	for child in living_children(int(s.player)):
 		if child.age>=16:out.append(child)
 	return out
+
+func _update_dynastic_heir():
+	var heirs=living_children(int(s.player))
+	s.heir=heirs[0].id if not heirs.is_empty() else 0
 
 func _succeed(a: Dictionary, reason: String):
 	var old=player()
@@ -1002,9 +1015,8 @@ func _succeed(a: Dictionary, reason: String):
 		# Preserve conversations and long-term relationships, not active commands.
 		s.dialogue.orders.clear();s.dialogue.tensions.clear();s.dialogue.gifts.clear()
 	s.player=a.id;s.house=a.house;s.ruler=a.id;s.exiled=false;s.support=0.0;a.role="Gobernante";a.royal=true
-	var heirs=[]
-	for child in living_children(int(a.id)):heirs.append(child)
-	s.heir=heirs[0].id if not heirs.is_empty() else 0
+	s.regent=0;s.pending={}
+	_update_dynastic_heir()
 	s.chapter+=1;s.stats.succession+=1;s.legitimacy=clampf(45+a.skills[3]*5+a.loyalty*0.2,20,95)
 	remember(a,"Asumió el gobierno de su clan.",15)
 	log_event(reason,"succession")
