@@ -106,7 +106,16 @@ static func texture(look: Dictionary, royal: bool = false, child: bool = false, 
 	elif accessory==3:
 		_box(image,Rect2i(8,11,2,1),Color("a96047"))
 		_box(image,Rect2i(18,11,2,1),Color("a96047"))
+	# Cloth seams, neckline and highlights give the small sprites depth
+	# without increasing their dimensions or cache cardinality.
+	_box(image,Rect2i(9,15,7,1),cloth.lightened(0.18))
+	_box(image,Rect2i(11,14,4,2),skin.darkened(0.13))
+	_box(image,Rect2i(12,16,1,7),cloth.darkened(0.16))
+	if period==0:
+		for y in range(17,23,2):_box(image,Rect2i(9,y,1,1),cloth.lightened(0.24))
+		_box(image,Rect2i(9,22,7,1),cloth.darkened(0.22))
 	_box(image, Rect2i(8,23,10,2), Color("6b5537"))
+	_box(image,Rect2i(12,23,2,2),Color("c0a36d"))
 	_box(image, Rect2i(8,28,4,2), Color("514638"))
 	_box(image, Rect2i(14,28,4,2), Color("514638"))
 	if period>=1 and not child:
@@ -149,6 +158,14 @@ static func texture(look: Dictionary, royal: bool = false, child: bool = false, 
 			image.fill_rect(Rect2i(x,15,4,10),Color.TRANSPARENT)
 			_box(image,Rect2i(x+1,16+dy,3,6),cloth.darkened(0.1) if side==0 else cloth)
 			_box(image,Rect2i(x+1,22+dy,3,2),skin)
+	# A restrained one-pixel silhouette only fills transparent pixels.
+	# Snapshot alpha once so an outline never expands recursively.
+	var silhouette=image.duplicate()
+	for y in range(1,31):
+		for x in range(1,23):
+			if silhouette.get_pixel(x,y).a>0.0:continue
+			if silhouette.get_pixel(x-1,y).a>0.9 or silhouette.get_pixel(x+1,y).a>0.9 or silhouette.get_pixel(x,y-1).a>0.9 or silhouette.get_pixel(x,y+1).a>0.9:
+				image.set_pixel(x,y,Color("3b3e31"))
 	if facing=="left":image.flip_x()
 	var result = ImageTexture.create_from_image(image)
 	_remember(key,result)

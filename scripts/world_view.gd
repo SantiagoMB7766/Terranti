@@ -29,7 +29,7 @@ var simulation
 var ground: ImageTexture
 var scenery=[]
 var camera=Vector2(20,23)
-var zoom=1.15
+var zoom=1.35
 var motion={}
 var overview_cache={}
 var follow=true
@@ -296,6 +296,7 @@ func _draw():
 		var texture=Portrait.texture(a.look,a.id==simulation.s.ruler,a.age<16,pose,Civ.era_for(simulation,int(a.house)),str(a.role),move.facing)
 		var scale=0.88 if a.age<12 else 1.12
 		var rect=Rect2(pos-Vector2(12,29)*scale,Vector2(24,32)*scale)
+		draw_colored_polygon(PackedVector2Array([pos+Vector2(-10,1),pos+Vector2(-6,-2),pos+Vector2(6,-2),pos+Vector2(10,1),pos+Vector2(6,4),pos+Vector2(-6,4)]),Color(0.05,0.10,0.06,0.20))
 		draw_texture_rect(texture,rect,false)
 		if a.id==selected or a.id==simulation.s.player:
 			draw_arc(pos+Vector2(0,2),14 if a.id==selected else 10,0,TAU,24,Color("f5d78b"),1.2)
