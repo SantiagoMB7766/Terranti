@@ -55,6 +55,33 @@ func run():
 	check(int(sim.s.heir)==inherited_id and int(sim.s.ruler)==independent_ruler and int(sim.s.seed)==world_seed,"Citizen succession discovers the next real generation without changing the world or its ruler")
 	sim.player().health=0;sim._cleanup()
 	check(int(sim.s.player)==inherited_id and int(sim.s.heir)==0 and sim.s.exiled and not sim.s.game_over,"A second citizen succession continues the same dynasty without taking the crown")
+	# The designated heir must always refer to a living child after a family loss.
+	sim=fresh()
+	var original_heir=int(sim.s.heir)
+	var surviving_child=int(sim.living_children(int(sim.s.player))[1].id)
+	sim.person(original_heir).health=0;sim._cleanup()
+	check(int(sim.s.heir)==surviving_child and not sim.s.game_over,"The surviving child replaces a deceased designated heir")
+	sim.person(surviving_child).health=0;sim._cleanup()
+	check(int(sim.s.heir)==0 and not sim.s.game_over,"Losing all children clears the designation without ending a living protagonist's game")
+	# A later birth can restore the dynasty without inventing a replacement.
+	var birth_parent=sim.player();var birth_partner=sim.person(int(birth_parent.partner))
+	birth_parent.generation=3;birth_partner.generation=5
+	sim.generate_building("tent",17,17,1);sim.generate_building("tent",19,17,1)
+	sim.s.resources.food=100
+	var original_partner=int(birth_partner.partner);birth_partner.partner=0
+	var birth_rng=sim.rng.state
+	check(not sim._try_player_birth() and sim.rng.state==birth_rng,"A one-sided partnership cannot generate a child or consume a random draw")
+	birth_partner.partner=original_partner
+	birth_parent.last_birth=sim.s.month;birth_partner.last_birth=-60
+	check(not sim._try_player_birth() and sim.rng.state==birth_rng,"Both parents must satisfy the birth interval")
+	birth_parent.last_birth=-60
+	var born=false
+	for attempt in range(256):
+		if sim._try_player_birth():born=true;break
+	var newborn=sim.person(int(sim.s.heir))
+	check(born and not newborn.is_empty() and newborn.parents==[birth_parent.id,birth_partner.id] and int(newborn.generation)==6,"A new real child restores the heir and inherits the later parent generation")
+	check(born and sim.s.resources.food==94 and birth_partner.memories[0].text.begins_with("Nació"),"Birth consumes provisions once and is remembered by both parents")
+	check(not sim._try_player_birth(),"A second immediate birth is prevented")
 	# Compare the linear maximum with a separately sorted eligible list.
 	sim=fresh()
 	var subject=sim.s.agents[4]
