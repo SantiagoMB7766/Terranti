@@ -115,6 +115,41 @@ func run():
 		for key in recipe.outputs:
 			if not is_equal_approx(Craft.amount(sim,1,key),float(before_outputs[key])+float(recipe.outputs[key])):correct=false
 		check(correct,"Recipe has timed, exact input/output accounting: "+recipe.name)
+	# Herds are bounded by completed pens and consume real grain.
+	var livestock=fresh();livestock.s.era=2;station(livestock,"livestock_pen")
+	var legacy=livestock.s.duplicate(true);var report=Craft.herd_report(livestock,1)
+	check(report.count==4 and report.capacity==8 and report.feed==1 and livestock.s==legacy,"Legacy pen offers four founders without mutating state")
+	Craft.stock(livestock,1).grain=10.0;Craft.herd_month(livestock,1)
+	check(Craft.herd_count(livestock,1)==5 and Craft.amount(livestock,1,"grain")==9,"Fed herd grows while consuming grain")
+	var shepherd=worker(livestock);shepherd.role="Pastor"
+	var pen=Craft.worksite(livestock,1,"livestock_pen");shepherd.x=pen.x;shepherd.y=pen.y
+	var before_food=Craft.amount(livestock,1,"food");var before_hides=Craft.amount(livestock,1,"hides")
+	check(Craft.begin(livestock,shepherd,"tend_herd"),"Shepherd can start work with livestock and feed")
+	Craft.work(livestock,shepherd,100.0)
+	check(Craft.herd_count(livestock,1)==4 and Craft.amount(livestock,1,"food")==before_food+3 and Craft.amount(livestock,1,"hides")==before_hides+1,"One completed shepherd job uses one animal and yields the original resources")
+	Craft.set_herd(livestock,1,2)
+	check(not Craft.begin(livestock,shepherd,"tend_herd"),"Shepherd preserves the breeding pair")
+	Craft.stock(livestock,1).grain=0.0;Craft.herd_month(livestock,1)
+	check(Craft.herd_count(livestock,1)==0,"Unfed animals are lost rather than reproducing")
+	Craft.stock(livestock,1).grain=12.0;livestock.s.resources.food=100.0
+	Craft.herd_month(livestock,1)
+	check(Craft.herd_count(livestock,1)==0,"Empty recorded herd does not respawn")
+	check(Craft.restock_herd(livestock,1).begins_with("Incorporas") and Craft.herd_count(livestock,1)==2 and Craft.amount(livestock,1,"grain")==6 and livestock.s.resources.food==96,"Restocking transfers six grain and four food into two animals")
+	var herd_loaded=Sim.new()
+	check(herd_loaded.restore(JSON.parse_string(JSON.stringify(livestock.s))) and Craft.herd_count(herd_loaded,1)==2,"Herd persists across save and restore")
+	var invalid_herd=livestock.s.duplicate(true);invalid_herd.crafting.herds["1"]=-1
+	check(not livestock.validate(invalid_herd),"Negative herd is rejected")
+	invalid_herd=livestock.s.duplicate(true);invalid_herd.crafting.herds["01"]=3
+	check(not livestock.validate(invalid_herd),"Aliased herd identity is rejected")
+	Craft.set_herd(livestock,1,8)
+	var full_snapshot=livestock.s.duplicate(true)
+	check(not Craft.restock_herd(livestock,1).begins_with("Incorporas") and livestock.s==full_snapshot,"Full pen rejects additional animals atomically")
+	Craft.herd_month(livestock,1)
+	check(Craft.herd_count(livestock,1)==8,"Reproduction respects pen capacity")
+	Craft.transfer_herd(livestock,1,2)
+	for building in livestock.s.buildings:
+		if building.kind=="livestock_pen" and building.house==1:building.house=2
+	check(Craft.herd_count(livestock,1)==0 and Craft.herd_count(livestock,2)==8,"Ownership transfer preserves the herd without cloning founders")
 	sim=fresh();a=worker(sim);sim.s.era=3;Civ.ensure(sim)
 	station(sim,"smelter");a.x=13.5;a.y=23.5
 	check(not Craft.begin(sim,a,"copper"),"Missing ore or fuel prevents starting a metal job")

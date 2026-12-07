@@ -31,7 +31,7 @@ const BUILDINGS={
 	"fishing_camp":{"name":"Puesto de pesca","era":1,"cost":[16,3],"text":"Se coloca junto al agua. La pesca reduce las reservas locales de peces."},
 	"granary":{"name":"Granero","era":2,"cost":[20,6],"text":"Conserva alimentos y permite preparar raciones a partir del grano."},
 	"pottery_kiln":{"name":"Horno de cerámica","era":2,"cost":[18,10],"text":"Transforma arcilla y madera en recipientes. También permite preparar carbón vegetal."},
-	"livestock_pen":{"name":"Cercado de ganado","era":2,"cost":[20,4],"text":"Un pastor dedica grano y trabajo a obtener alimento y pieles."},
+	"livestock_pen":{"name":"Cercado de ganado","era":2,"cost":[20,4],"text":"Alberga ganado. Los pastores consumen grano y aprovechan animales para obtener alimento y pieles."},
 	"infirmary":{"name":"Casa de cuidados","era":2,"cost":[28,12],"text":"Mejora los cuidados que consumen provisiones para atender heridos."},
 	"smelter":{"name":"Horno de fundición","era":3,"cost":[26,18],"text":"Trabaja mineral y carbón vegetal para producir cobre, bronce o hierro, según la etapa."},
 	"forge":{"name":"Forja","era":4,"cost":[30,20],"text":"Permite fabricar herramientas y equipo con metales preparados."},
