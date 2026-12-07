@@ -107,6 +107,20 @@ Se conserva la carpeta de usuario `GenesisLinajes` (normalmente AppData/Roaming 
 - `tools/`: utilidades de preparación de datos y verificador único `verify.py`.
 - `licenses/`: atribuciones y licencias originales de terceros.
 
+## Exportaciones por plataforma
+
+Los perfiles de exportación son candidatos de desarrollo, no paquetes publicados. Instalar las plantillas correspondientes a la misma versión de Godot. Desde la raíz, crear primero el directorio `build` y ejecutar:
+
+    godot --headless --path . --export-release "Windows Desktop" build/Terranti.exe
+    godot --headless --path . --export-release "Linux Desktop" build/Terranti.x86_64
+    godot --headless --path . --export-debug "Android" build/Terranti-Android.apk
+
+Google Play utiliza el perfil independiente Android Google Play (AAB, ARM64, Gradle). Instalar las herramientas Java/Android y la plantilla Gradle desde el editor; configurar una clave de publicación local, nunca en Git. Después:
+
+    godot --headless --path . --export-release "Android Google Play" build/Terranti-Android.aab
+
+Antes de distribuir, verificar arranque, controles, pausa/reanudación, guardado, idioma y rendimiento en dispositivos reales. Steam necesita también su configuración de distribución; iOS requiere exportación en macOS con Xcode, identificador y firma del equipo de Apple. No se incluyen credenciales ni se han generado o validado paquetes en esta revisión. Ollama sigue siendo opcional en escritorio; no se presupone que esté disponible en un móvil. Referencias: [Android](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_android.html), [Linux](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_linux.html), [iOS](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_ios.html).
+
 ## Desarrollo y comprobaciones
 
 El flujo de CI fija el SHA-256 del binario Linux de Godot 4.7.2 a partir de los metadatos de su publicación oficial, comprueba los bytes antes de extraerlos y verifica la versión ejecutada. Se elimina una consulta API por ejecución para reducir fallos HTTP 403. Al actualizar Godot, revisar y actualizar conjuntamente versión, nombre de archivo y digest. La descarga HTTPS sigue siendo necesaria. CI largo 47807364006 correcto; PR #33 integrado. 12 mundos, 1.440 meses, 115.200 pasos activos, cero fallos; media 655,54 µs, p95 1.056 µs, p99 1.299 µs. Medición del ejecutor de CI, no FPS del jugador.
@@ -117,7 +131,7 @@ Para verificar con Python 3 y el motor instalado:
 
     python3 tools/verify.py --long --godot /ruta/a/godot
 
-En Windows se puede usar `py -3 tools/verify.py --long --godot "C:\\ruta\\godot_console.exe"`. Omitir `--long` ejecuta la batería corta. Las pruebas de protocolo no requieren un modelo real. El verificador Python aísla los datos de usuario. Los registros históricos documentaban 893 comprobaciones satisfactorias en la 0.18; no se extrapolan a la versión actual. La batería corta de la 0.21, incluidas alpha21–alpha26, ya se ejecuta en CI; falta probar Ollama real, la batería larga, rendimiento, dispositivos y exportaciones. Los presets Windows y Android no son instaladores certificados. La importación inicial de GitHub está en el commit 4f6c761; se comprobó una muestra de archivos, no una auditoría exhaustiva.
+En Windows se puede usar `py -3 tools/verify.py --long --godot "C:\\ruta\\godot_console.exe"`. Omitir `--long` ejecuta la batería corta. Las pruebas de protocolo no requieren un modelo real. El verificador Python aísla los datos de usuario. Los registros históricos documentaban 893 comprobaciones satisfactorias en la 0.18; no se extrapolan a la versión actual. La batería corta de la 0.21, incluidas alpha21–alpha26, ya se ejecuta en CI; falta probar Ollama real, la batería larga, rendimiento, dispositivos y exportaciones. Los presets de exportación no son instaladores certificados. La importación inicial de GitHub está en el commit 4f6c761; se comprobó una muestra de archivos, no una auditoría exhaustiva.
 
 ## Historial resumido
 
