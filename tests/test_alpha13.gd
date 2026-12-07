@@ -18,6 +18,7 @@ func fresh(seed: int=59173):
  var sim=Sim.new();sim.create("Clan del Roble","Aren",{"skin":1,"hair":0,"style":0,"beard":0,"cloth":0},-3.7,40.4,1,seed);return sim
 func json_copy(value):return JSON.parse_string(JSON.stringify(value))
 func run():
+ check(Dialogue.intent("¿En qué época estamos?")=="history" and Dialogue.intent("What era are we in?")=="history","Historical questions recognized in Spanish and English")
  var foreign_info={"age":34,"family":{"parent":"Aran","second_parent":"Mira","partner":"Lina","children":["Nara"],"siblings":["Taro"]}}
  check(ForeignDialogue.context_reply(foreign_info,"age",false,"Neolítico")=="Tengo 34 años." and ForeignDialogue.context_reply(foreign_info,"age",true,"Neolithic")=="I am 34 years old.","Foreign replies use the recorded age in both languages")
  check(ForeignDialogue.context_reply(foreign_info,"history",true,"Neolithic")=="Our clan is in the Neolithic.","Foreign historical replies use the localized actual era")
