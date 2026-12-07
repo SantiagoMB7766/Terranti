@@ -5,6 +5,7 @@ const Layout=preload("res://scripts/settlement_layout.gd")
 const Checks=preload("res://scripts/state_checks.gd")
 const KEY="foreign"
 const MAX_DURATION=100000.0
+const STAY_OPTIONS=[4,8,16]
 
 static func active(sim) -> bool:
 	return sim.s.get("districts",{}).get("current","")==KEY
@@ -19,7 +20,12 @@ static func host(sim) -> Dictionary:
 	var v=state(sim)
 	return sim.s.planet.regions[v.target].clans[int(v.clan)]
 
-static func plan(sim,target: String,index: int) -> Dictionary:
+# Reserve one daily ration per traveller and one for the draft animal.
+static func daily_rations(sim) -> int:
+	return 1+sim.s.districts.get("party",{}).size()+(1 if sim.s.districts.get("vehicle","foot")=="ox_cart" else 0)
+
+static func plan(sim,target: String,index: int,stay_days: int=4) -> Dictionary:
+	if stay_days not in STAY_OPTIONS:return {}
 	if target==sim.s.planet.origin or not sim.s.planet.regions.has(target):return {}
 	var region=sim.s.planet.regions[target]
 	if not region.known or index<0 or index>=region.clans.size():return {}
@@ -27,14 +33,28 @@ static func plan(sim,target: String,index: int) -> Dictionary:
 	var route=sim.Planet.route(sim,target)
 	if route.is_empty():return {}
 	var duration=sim.Planet.duration_for_route(sim,route)/2.0
-	var party=1+sim.s.districts.get("party",{}).size()+(1 if sim.s.districts.get("vehicle","foot")=="ox_cart" else 0)
-	# Budget both legs, plus four days at the destination and rounding at day boundaries.
-	var food=(2*ceili(duration/sim.Clock.DAY_SECONDS)+4)*party
-	return {"duration":duration,"food":food,"km":route.km}
+	var party=daily_rations(sim)
+	# Round both legs up separately: a conservative budget across day boundaries.
+	var travel_days=2*ceili(duration/sim.Clock.DAY_SECONDS)
+	var food=(travel_days+stay_days)*party
+	return {"duration":duration,"food":food,"km":route.km,"stay_days":stay_days,"daily_rations":party}
 
-static func departure_error(sim,target: String,index: int) -> String:
+# Read-only conservative budget for the rest of the itinerary, assuming
+# the present party remains intact. No automatic purchase or extra inventory.
+static func supply_report(sim) -> Dictionary:
+	if not active(sim):return {}
+	var v=state(sim)
+	var per_day=daily_rations(sim)
+	var days=ceili(float(v.remaining)/sim.Clock.DAY_SECONDS) if v.phase!="stay" else 0
+	if v.phase!="returning":days+=ceili(float(v.duration)/sim.Clock.DAY_SECONDS)
+	var food=float(sim.s.districts.bag.food)
+	var required=days*per_day
+	return {"food":food,"daily_rations":per_day,"required":required,"shortfall":maxf(0.0,required-food),"spare_days":maxi(0,floori((food-required)/per_day))}
+
+static func departure_error(sim,target: String,index: int,stay_days: int=4) -> String:
 	if sim.Districts.outside(sim):return "Regresa al poblado antes de iniciar otro viaje."
-	var p=plan(sim,target,index)
+	if stay_days not in STAY_OPTIONS:return "Elige un periodo de provisiones válido."
+	var p=plan(sim,target,index,stay_days)
 	if p.is_empty():return "No hay una ruta conocida hasta este asentamiento."
 	var error=sim.Districts.departure_error(sim,float(p.food))
 	if not error.is_empty():return error
@@ -46,10 +66,10 @@ static func departure_error(sim,target: String,index: int) -> String:
 	if stock<p.food:return "Necesitas %d alimentos para el viaje." % int(p.food)
 	return ""
 
-static func depart(sim,target: String,index: int) -> String:
-	var error=departure_error(sim,target,index)
+static func depart(sim,target: String,index: int,stay_days: int=4) -> String:
+	var error=departure_error(sim,target,index,stay_days)
 	if not error.is_empty():return error
-	var p=plan(sim,target,index);var d=sim.s.districts;var a=sim.player()
+	var p=plan(sim,target,index,stay_days);var d=sim.s.districts;var a=sim.player()
 	sim.Planet.census(sim,target,index)
 	sim.Caravan.depart(sim)
 	d.actor=int(a.id);d.return_pos=[a.x,a.y];d.bag=sim.Districts.empty_bag();d.bag.food=float(p.food)

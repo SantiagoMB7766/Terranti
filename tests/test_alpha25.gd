@@ -24,6 +24,24 @@ func run():
 	var companion_id=int(companion.id);var home=Vector2(companion.x,companion.y)
 	check(sim.Caravan.set_member(sim,companion_id,true).begins_with("Se une"),"Party can prepare a personal journey")
 	var plan=Visit.plan(sim,"PRT",0);var food=float(sim.s.resources.food)
+	var longer=Visit.plan(sim,"PRT",0,8);var longest=Visit.plan(sim,"PRT",0,16)
+	check(plan.stay_days==4 and plan.daily_rations==2 and longer.food-plan.food==8 and longest.food-plan.food==24,"Selectable stays budget the actual party per extra day")
+	var prior_plan=sim.s.duplicate(true)
+	check(Visit.plan(sim,"PRT",0,-1).is_empty() and not Visit.departure_error(sim,"PRT",0,99).is_empty() and sim.s==prior_plan,"Unsupported provision periods are rejected without changing state")
+	var expedition=fresh();expedition.s.planet.regions.PRT.known=true;expedition.s.planet.regions.PRT.clans[0].status="peace"
+	expedition.s.resources.food=1000.0
+	var extended=Visit.plan(expedition,"PRT",0,8)
+	check(Visit.depart(expedition,"PRT",0,8).begins_with("Emprendes") and expedition.s.districts.bag.food==extended.food and expedition.s.resources.food==1000-extended.food,"Extended departure charges and transfers the chosen budget exactly once")
+	var supply_snapshot=expedition.s.duplicate(true);var report=Visit.supply_report(expedition)
+	check(report.spare_days==8 and report.shortfall==0 and expedition.s==supply_snapshot,"Outbound supply report includes both legs and does not change saved state")
+	Visit.tick(expedition,float(Visit.state(expedition).remaining)+0.01)
+	report=Visit.supply_report(expedition)
+	check(report.required==ceili(float(extended.duration)/Clock.DAY_SECONDS) and report.daily_rations==1,"Arrival report reserves the return leg only")
+	expedition.s.districts.bag.food=0.0;report=Visit.supply_report(expedition)
+	check(report.shortfall==report.required and report.spare_days==0 and Visit.begin_return(expedition).begins_with("Emprendes"),"Low supplies warn but never trap the player abroad")
+	check(Visit.supply_report(expedition).required==report.required,"Returning report includes only the remaining leg")
+	var draft=fresh();draft.s.districts.vehicle="ox_cart"
+	check(Visit.daily_rations(draft)==2,"Draft animal adds one daily ration")
 	check(not plan.is_empty() and is_equal_approx(plan.duration*2,sim.Planet.duration(sim,"PRT")),"Both journey legs follow the atlas route duration")
 	check(Visit.depart(sim,"PRT",0).begins_with("Emprendes"),"Personal journey starts")
 	if not Visit.active(sim):quit(1);return

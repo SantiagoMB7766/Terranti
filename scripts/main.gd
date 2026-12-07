@@ -1953,13 +1953,18 @@ func _foreign_plan(code: String,index: int):
 	_paragraph(content,sim.s.planet.regions[code].clans[index].name,23,GOLD,true)
 	_paragraph(content,"%.0f km de ida · %.1f días por trayecto · %d raciones para el grupo" % [plan.km,plan.duration/Clock.DAY_SECONDS,int(plan.food)],16,TEXT)
 	_paragraph(content,"El tiempo avanza durante el trayecto. Al llegar, camina por el asentamiento, consulta sus habitantes y comercia con su almacén. Puedes volver cuando quieras; reserva alimento para el regreso.",15,TEXT)
-	var error=Districts.Visit.departure_error(sim,code,index)
-	if not error.is_empty():_paragraph(content,error,14,GOLD)
-	var button=_button(content,"Emprender viaje",func():_start_foreign_visit(code,index),true)
-	button.disabled=not error.is_empty()
+	_section(content,"Provisiones para la estancia")
+	_paragraph(content,"Consumo previsto: %d raciones al día para el grupo." % int(plan.daily_rations),14,TEXT)
+	for option in Districts.Visit.STAY_OPTIONS:
+		var days=int(option)
+		var budget=Districts.Visit.plan(sim,code,index,days)
+		var error=Districts.Visit.departure_error(sim,code,index,days)
+		var button=_button(content,"%d días de estancia · %d raciones" % [days,int(budget.food)],func():_start_foreign_visit(code,index,days),days==4)
+		button.disabled=not error.is_empty()
+		if button.disabled:button.tooltip_text=Language.text(error);_paragraph(content,error,13,MUTED)
 
-func _start_foreign_visit(code: String,index: int):
-	_notify(Districts.Visit.depart(sim,code,index))
+func _start_foreign_visit(code: String,index: int,stay_days: int=4):
+	_notify(Districts.Visit.depart(sim,code,index,stay_days))
 	if Districts.Visit.active(sim):
 		_close_dialog();paused=false;_sync_district()
 
@@ -1971,10 +1976,15 @@ func _foreign_journey():
 	_section(content,"Mochila · %d/%d" % [ceili(Districts.bag_size(sim)),int(sim.Caravan.capacity(sim.s.districts))])
 	for key in Districts.BAG_KEYS:
 		if sim.s.districts.bag[key]>0:_symbol_row(content,key,"%s · %.1f" % [Catalog.MATERIALS.get(key,{"food":"Alimento","wood":"Madera","stone":"Piedra"}.get(key,key)),sim.s.districts.bag[key]],14)
+	var supply=Districts.Visit.supply_report(sim)
+	_section(content,"Plan de abastecimiento")
+	_paragraph(content,"Consumo previsto: %d raciones al día para el grupo." % int(supply.daily_rations),14,TEXT)
+	_paragraph(content,"Reserva para el resto del trayecto: %d raciones." % int(supply.required),15,GOLD if supply.shortfall>0 else TEXT)
+	if supply.shortfall>0:
+		_paragraph(content,"Faltan %.1f raciones. El grupo podría pasar hambre." % supply.shortfall,14,GOLD)
+	else:_paragraph(content,"Margen de provisiones: %d días completos." % int(supply.spare_days),14,TEXT)
 	if Districts.Visit.arrived(sim):
-		var days=ceili(float(v.duration)/Clock.DAY_SECONDS)
-		var party=1+sim.s.districts.party.size()+(1 if sim.s.districts.vehicle=="ox_cart" else 0)
-		_paragraph(content,"Viaje de regreso: %.1f días del mundo. Reserva al menos %d raciones." % [float(v.duration)/Clock.DAY_SECONDS,days*party],15,GOLD if sim.s.districts.bag.food<days*party else TEXT)
+		_paragraph(content,"Viaje de regreso: %.1f días del mundo. Reserva al menos %d raciones." % [float(v.duration)/Clock.DAY_SECONDS,int(supply.required)],15,GOLD if supply.shortfall>0 else TEXT)
 		_button(content,"Descansar junto a la hoguera",func():_notify(sim.rest_player());_close_dialog())
 		_button(content,"Emprender regreso",func():_notify(Districts.Visit.begin_return(sim));_close_dialog();paused=false;_sync_district(),true)
 	_button(content,"Continuar viaje" if not Districts.Visit.arrived(sim) else "Seguir caminando",func():_close_dialog();paused=false,true)
