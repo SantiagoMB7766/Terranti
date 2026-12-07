@@ -80,6 +80,9 @@ La agricultura personal permite trabajar campos terminados desde la ficha del ed
 
 ## IA y conversaciones locales
 
+El modo predeterminado es la conversación nativa, sin servidor ni descarga: reconoce temas, peticiones explícitas en español e inglés, estado y personalidad, y registra acciones con las mismas validaciones que el modelo externo. No es un modelo de lenguaje general entrenado. También funciona en visitas extranjeras. Ollama requiere activar expresamente su opción en Ajustes; un fallo o una espera superior a seis segundos usa la conversación integrada sin duplicar efectos, salvo cancelación voluntaria. La prueba de preparación sigue disponible. CI pendiente.
+
+
 La IA de utilidad da prioridad a la supervivencia también en menores con hambre o salud crítica; conserva el intervalo de estabilidad de objetivos tras recuperarse y las restricciones de trabajo por edad. Cinco regresiones de transición superadas en CI 47718622137; PR #26 integrado.
 
 Sin modelo, las conversaciones usan reglas sencillas. Para lenguaje libre instala [Ollama](https://ollama.com/download) y ejecuta:

@@ -1139,5 +1139,14 @@
   "La cuota comercial ya está configurada.": "The trade quota is already set.",
   "Cuota comercial actualizada.": "Trade quota updated.",
   "Cuota diaria: %.1f alimentos por la misma cantidad de madera.": "Daily quota: %.1f food for the same amount of wood.",
-  "El intercambio se detiene si faltan reservas o espacio.": "Exchange stops when reserves or storage are insufficient."
+  "El intercambio se detiene si faltan reservas o espacio.": "Exchange stops when reserves or storage are insufficient.",
+  "Conversaciones": "Conversations",
+  "La IA integrada responde sin descargas ni esperas de red. Ollama es opcional, para lenguaje más libre.": "The built-in AI responds without downloads or network waits. Ollama is optional for freer language.",
+  "Usar Ollama (opcional)": "Use Ollama (optional)",
+  "Si Ollama tarda más de 6 segundos al conversar, se usa la respuesta integrada. Prepara el modelo aquí antes de jugar.": "If Ollama takes more than 6 seconds, built-in dialogue is used. Prepare the model here before playing.",
+  "Te he oído. Veamos qué puedo hacer.": "I hear you. Let's see what I can do.",
+  "Estoy agotado. Me vendría bien descansar. ¿Qué tienes en mente?": "I'm exhausted. I could use some rest. What do you have in mind?",
+  "Cuéntame algo más. ¿Qué tienes en mente?": "Tell me more. What do you have in mind?",
+  "Aún no confío demasiado en ti. ¿Qué tienes en mente?": "I don't quite trust you yet. What do you have in mind?",
+  "Tengo un rato antes de seguir con mis tareas. ¿Qué tienes en mente?": "I have a moment before returning to work. What do you have in mind?"
 }

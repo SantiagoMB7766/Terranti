@@ -1537,8 +1537,11 @@ func _settings():
 		content.add_child(check)
 	_button(content,"Alternar pantalla completa · F11",_toggle_fullscreen)
 	_paragraph(content,"En pantalla táctil: toca para seleccionar o caminar; arrastra para mover el mapa y separa dos dedos para ampliar. Con mando: palanca izquierda para caminar, X para hablar y Start para abrir el menú.",14)
-	_section(content,"Conversación libre en este equipo")
-	_paragraph(content,"Usa un modelo de lenguaje instalado en Ollama. Conversa con libertad y puede proponer acciones que el juego comprueba. Sin modelo, la conversación sigue siendo sencilla.",14)
+	_section(content,"Conversaciones")
+	_paragraph(content,"La IA integrada responde sin descargas ni esperas de red. Ollama es opcional, para lenguaje más libre.",14)
+	var external=CheckButton.new();external.text="Usar Ollama (opcional)";external.button_pressed=bool(preferences.values.local_external);content.add_child(external)
+	external.toggled.connect(func(enabled):preferences.set_value("local_external",enabled))
+	_paragraph(content,"Si Ollama tarda más de 6 segundos al conversar, se usa la respuesta integrada. Prepara el modelo aquí antes de jugar.",13,MUTED)
 	var model=LineEdit.new();model.text=str(preferences.values.local_model);model.placeholder_text="Nombre del modelo local instalado";model.custom_minimum_size=Vector2(230,44);content.add_child(model)
 	model.text_changed.connect(func(value):preferences.set_value("local_model",value.strip_edges().left(100)))
 	var compact_model=CheckButton.new();compact_model.text="Reducir retención del modelo local";compact_model.custom_minimum_size.y=44
@@ -2148,10 +2151,10 @@ func _foreign_chat(id: int):
 	var content=_dialog("Conversación · "+str(profile.name),620)
 	_foreign_identity_header(content,Districts.Visit.resident(sim,id),profile)
 	var history=_vbox(content,8)
-	var status=_paragraph(content,"Conversación libre con el modelo local. El comercio se realiza desde la ficha del habitante.",14)
+	var status=_paragraph(content,"",14)
 	var input=LineEdit.new();input.placeholder_text="Escribe a "+str(profile.name)+"…";input.max_length=300;content.add_child(input)
 	var send=_button(content,"Enviar",func():pass,true)
-	var model=str(preferences.values.get("local_model",""))
+	var model=str(preferences.values.local_model) if preferences.values.local_external else ""
 	var pending={"request":null,"started":0}
 	var cancel=_button(content,"Cancelar espera",func():
 		if is_instance_valid(pending.request):pending.request.abort())
@@ -2165,16 +2168,18 @@ func _foreign_chat(id: int):
 			var bubble=PanelContainer.new();history.add_child(bubble);bubble.add_theme_stylebox_override("panel",_style(Color("31453b") if turn.who=="player" else Color("1b2d27"),Color("526451"),3))
 			var column=_vbox(bubble,2);_label(column,turn.speaker,12,GOLD);_paragraph(column,turn.text,16,TEXT)
 	render.call()
-	if model.is_empty():
-		send.disabled=true;input.editable=false;status.text=Language.text("Activa un modelo local en Ajustes para conversar con habitantes extranjeros.")
-		_button(content,"Activar conversación libre",func():_close_dialog();_settings())
 	var submit=func():
 		var message=input.text.strip_edges()
 		if message.is_empty() or send.disabled:return
+		if model.is_empty():
+			if ForeignDialogue.record(sim,id,message,ForeignDialogue.quick_reply(sim,id,message)):
+				input.clear();autosave_dirty=true;status.text="";render.call();input.grab_focus()
+			else:status.text=Language.text("Ese habitante no está aquí.")
+			return
 		var session=sim;var actor=int(sim.s.player);var window=modal;var v=Districts.Visit.state(sim);var destination=str(v.target);var clan_index=int(v.clan)
 		var turns=ForeignDialogue.history(sim,id);turns.append({"who":"player","text":message})
 		send.disabled=true;input.editable=false;cancel.show();status.text=Language.text("Esperando al modelo local… %d s" % 0)
-		var narrator=Narrator.new();narrator.low_memory=bool(preferences.values.local_low_memory);add_child(narrator);pending.request=narrator;pending.started=Time.get_ticks_msec();timer.start()
+		var narrator=Narrator.new();narrator.low_memory=bool(preferences.values.local_low_memory);narrator.response_timeout=6.0;add_child(narrator);pending.request=narrator;pending.started=Time.get_ticks_msec();timer.start()
 		var on_hide=func():
 			if not window.visible and is_instance_valid(narrator):narrator.abort()
 		window.visibility_changed.connect(on_hide)
@@ -2184,7 +2189,9 @@ func _foreign_chat(id: int):
 		if not is_instance_valid(window) or session!=sim or int(sim.s.player)!=actor:return
 		timer.stop();send.disabled=false;input.editable=true;cancel.hide()
 		if window!=modal or not window.visible:status.text=Language.text("Petición cancelada.");return
-		if reply.is_empty():status.text=Language.text(detail);input.grab_focus();return
+		if reply.is_empty():
+			if detail=="Petición cancelada.":status.text=Language.text(detail);input.grab_focus();return
+			reply=ForeignDialogue.quick_reply(sim,id,message)
 		var current=Districts.Visit.state(sim)
 		if current.get("target")!=destination or int(current.get("clan",-1))!=clan_index or not ForeignDialogue.record(sim,id,message,reply):
 			status.text=Language.text("Ese habitante no está aquí.");return
@@ -2293,16 +2300,16 @@ func _chat(id: int):
 	render.call()
 	var submit=func():
 		if input.text.strip_edges().is_empty() or send.disabled:return
-		var message=input.text;input.clear();var model=str(preferences.values.get("local_model",""));var answer={}
+		var message=input.text;input.clear();var model=str(preferences.values.local_model) if preferences.values.local_external else "";var answer={}
 		if model.is_empty():
 			answer=sim.chat(id,message)
 			if answer.has("error"):status.text=answer.error;return
-			status.text=answer.reaction if not answer.reaction.is_empty() else "Conversación sencilla. Activa un modelo local en Ajustes para conversar libremente."
+			status.text=answer.action if not answer.action.is_empty() else answer.reaction
 		else:
 			send.disabled=true;input.editable=false;input.text=message;cancel.show();status.text=Language.text("Esperando al modelo local… %d s" % 0)
 			var window=modal;var session=sim;var actor=int(sim.s.player)
 			var turns=sim.s.dialogue.threads.get(str(id),[]).filter(func(turn):return int(turn.get("actor",actor))==actor);turns.append({"who":"player","text":message})
-			var narrator=Narrator.new();narrator.low_memory=bool(preferences.values.local_low_memory);add_child(narrator);pending.request=narrator;pending.started=Time.get_ticks_msec();timer.start()
+			var narrator=Narrator.new();narrator.low_memory=bool(preferences.values.local_low_memory);narrator.response_timeout=6.0;add_child(narrator);pending.request=narrator;pending.started=Time.get_ticks_msec();timer.start()
 			var on_hide=func():
 				if not window.visible and is_instance_valid(narrator):narrator.abort()
 			window.visibility_changed.connect(on_hide)
@@ -2313,14 +2320,13 @@ func _chat(id: int):
 			timer.stop();send.disabled=false;input.editable=true;cancel.hide()
 			if window!=modal or not window.visible:
 				status.text=Language.text("Petición cancelada.");return
-			if value.is_empty():status.text=Language.text(detail);input.grab_focus();return
+			if value.is_empty() and detail=="Petición cancelada.":status.text=Language.text(detail);input.grab_focus();return
 			input.clear()
-			answer=Dialogue.apply_model(sim,id,message,value)
+			answer=sim.chat(id,message) if value.is_empty() else Dialogue.apply_model(sim,id,message,value)
 			if answer.has("error"):status.text=answer.error;input.text=message;return
 			status.text=answer.action if not answer.action.is_empty() else answer.reaction
 		autosave_dirty=true;render.call();Language.refresh(self);input.grab_focus()
 	send.pressed.connect(submit);input.text_submitted.connect(func(_text):submit.call())
-	if str(preferences.values.local_model).is_empty():_button(content,"Activar conversación libre",_settings)
 	_button(content,"Volver",_close_dialog);input.grab_focus()
 
 func _find_hunt():
