@@ -103,6 +103,8 @@ Se conserva la carpeta de usuario `GenesisLinajes` (normalmente AppData/Roaming 
 
 ## Desarrollo y comprobaciones
 
+El flujo de CI fija el SHA-256 del binario Linux de Godot 4.7.2 a partir de los metadatos de su publicación oficial, comprueba los bytes antes de extraerlos y verifica la versión ejecutada. Se elimina una consulta API por ejecución para reducir fallos HTTP 403. Al actualizar Godot, revisar y actualizar conjuntamente versión, nombre de archivo y digest. La descarga HTTPS sigue siendo necesaria. CI de este cambio pendiente.
+
 `develop` es la rama de trabajo y `main` queda reservada para versiones revisadas. Conservar el código y los activos en Git, no cachés, compilaciones, registros, credenciales, modelos de lenguaje ni partidas. Mantener compatibilidad con los guardados, centralizar reglas, eliminar código realmente inalcanzable y no romper las rutas de recursos. Revisar rendimiento, interfaz y traducciones ES/EN. No utilizar servicios de pago sin autorización. Mantener este README como documentación principal, actualizar el historial resumido y usar commits para el detalle.
 
 Para verificar con Python 3 y el motor instalado:
