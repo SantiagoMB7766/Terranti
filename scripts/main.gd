@@ -2154,15 +2154,37 @@ func _foreign_resident(id: int):
 				_paragraph(content,quote.error,13,MUTED)
 	_button(content,"Seguir caminando",_close_dialog)
 
+func _chat_history(parent) -> VBoxContainer:
+	var scroll=ScrollContainer.new();scroll.name="ChatHistoryScroll";scroll.custom_minimum_size.y=148
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;parent.add_child(scroll)
+	var history=_vbox(scroll,6);history.name="ChatHistory";history.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	return history
+
+func _chat_scroll_end(history):
+	if not is_instance_valid(history):return
+	var scroll=history.get_parent()
+	if not is_instance_valid(scroll):return
+	await get_tree().process_frame
+	if is_instance_valid(scroll):scroll.scroll_vertical=int(scroll.get_v_scroll_bar().max_value)
+
+func _chat_suggestions(parent,input: LineEdit,foreign: bool=false):
+	var choices=HFlowContainer.new();parent.add_child(choices)
+	for prompt in (["¿En qué trabajas?","¿Cómo va la comida?","Háblame de tu familia"] if foreign else ["¿Cómo estás?","¿En qué trabajas?","¿Puedo ayudarte?"]):
+		var question=str(prompt)
+		_button(choices,question,func():
+			if input.editable:
+				input.text=Language.text(question);input.grab_focus();input.caret_column=input.text.length())
+
 func _foreign_chat(id: int):
 	var error=Districts.Visit.conversation_error(sim,id)
 	if not error.is_empty():_notify(error);return
 	var profile=ForeignDialogue.profile(sim,id)
 	var content=_dialog("Conversación · "+str(profile.name),620)
 	_foreign_identity_header(content,Districts.Visit.resident(sim,id),profile)
-	var history=_vbox(content,8)
+	var history=_chat_history(content)
 	var status=_paragraph(content,"",14)
-	var input=LineEdit.new();input.placeholder_text="Escribe a "+str(profile.name)+"…";input.max_length=300;content.add_child(input)
+	var input=LineEdit.new();input.name="ChatInput";input.placeholder_text="Escribe a "+str(profile.name)+"…";input.max_length=300;content.add_child(input)
+	_chat_suggestions(content,input,true)
 	var send=_button(content,"Enviar",func():pass,true)
 	var model=str(preferences.values.local_model) if preferences.values.local_external else ""
 	var pending={"request":null,"started":0}
@@ -2177,6 +2199,7 @@ func _foreign_chat(id: int):
 		for turn in ForeignDialogue.history(sim,id):
 			var bubble=PanelContainer.new();history.add_child(bubble);bubble.add_theme_stylebox_override("panel",_style(Color("31453b") if turn.who=="player" else Color("1b2d27"),Color("526451"),3))
 			var column=_vbox(bubble,2);_label(column,turn.speaker,12,GOLD);_paragraph(column,turn.text,16,TEXT)
+		_chat_scroll_end(history)
 	render.call()
 	var submit=func():
 		var message=input.text.strip_edges()
@@ -2283,9 +2306,10 @@ func _chat(id: int):
 	var face=TextureRect.new();face.texture=Portrait.texture(a.look,a.id==sim.s.ruler,a.age<16,0,sim.era_for(int(a.house)),str(a.role));face.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST;face.custom_minimum_size=Vector2(48,64);face.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;face.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;portrait_row.add_child(face)
 	var identity=_vbox(portrait_row,2);identity.size_flags_horizontal=Control.SIZE_EXPAND_FILL;_label(identity,a.name,24,GOLD,true);_paragraph(identity,Civ.job_name(a.role,sim.era_for(int(a.house))),14)
 	var personal=_paragraph(content,"",14,MUTED)
-	var history=_vbox(content,8)
+	var history=_chat_history(content)
 	var status=_paragraph(content,"Habla con naturalidad. Sus respuestas dependen de su carácter y de vuestra relación.",14)
-	var input=LineEdit.new();input.placeholder_text="Escribe a "+a.name+"…";input.max_length=300;input.custom_minimum_size=Vector2(230,46);content.add_child(input)
+	var input=LineEdit.new();input.name="ChatInput";input.placeholder_text="Escribe a "+a.name+"…";input.max_length=300;input.custom_minimum_size=Vector2(230,46);content.add_child(input)
+	_chat_suggestions(content,input)
 	var send=_button(content,"Enviar",func():pass,true)
 	var pending={"request":null,"started":0}
 	var cancel=_button(content,"Cancelar espera",func():
@@ -2307,14 +2331,15 @@ func _chat(id: int):
 			var bubble=PanelContainer.new();history.add_child(bubble);bubble.add_theme_stylebox_override("panel",_style(Color("31453b") if turn.who=="player" else Color("1b2d27"),Color("526451"),3))
 			var column=_vbox(bubble,2);_label(column,str(turn.get("speaker",sim.player().name if turn.who=="player" else a.name)),12,GOLD);_paragraph(column,turn.text,16,TEXT)
 			if not str(turn.get("outcome","")).is_empty():_paragraph(column,Language.text("Resultado: ")+Language.text(str(turn.outcome)),13,GOLD)
+		_chat_scroll_end(history)
 	render.call()
 	var submit=func():
 		if input.text.strip_edges().is_empty() or send.disabled:return
 		var message=input.text;input.clear();var model=str(preferences.values.local_model) if preferences.values.local_external else "";var answer={}
 		if model.is_empty():
 			answer=sim.chat(id,message)
-			if answer.has("error"):status.text=answer.error;return
-			status.text=answer.action if not answer.action.is_empty() else answer.reaction
+			if answer.has("error"):status.text=answer.error;input.text=message;return
+			status.text=answer.reaction
 		else:
 			send.disabled=true;input.editable=false;input.text=message;cancel.show();status.text=Language.text("Esperando al modelo local… %d s" % 0)
 			var window=modal;var session=sim;var actor=int(sim.s.player)
@@ -2334,7 +2359,7 @@ func _chat(id: int):
 			input.clear()
 			answer=sim.chat(id,message) if value.is_empty() else Dialogue.apply_model(sim,id,message,value)
 			if answer.has("error"):status.text=answer.error;input.text=message;return
-			status.text=answer.action if not answer.action.is_empty() else answer.reaction
+			status.text=answer.reaction
 		autosave_dirty=true;render.call();Language.refresh(self);input.grab_focus()
 	send.pressed.connect(submit);input.text_submitted.connect(func(_text):submit.call())
 	_button(content,"Volver",_close_dialog);input.grab_focus()

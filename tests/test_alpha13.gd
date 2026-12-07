@@ -168,6 +168,23 @@ func run():
  var model_result=Dialogue.apply_model(offline,npc_id,"Sígueme",{"reply":"Hola","intent":"neutral","action":{"type":"none","job":""}})
  check(not model_result.has("error") and not offline.s.dialogue.orders.has(str(npc_id)),"Model response cannot double-apply native commands")
  check(offline.validate(json_copy(offline.s)),"Native conversation and outcomes remain save-compatible")
+ check(Dialogue.requested_action("Me dijeron: sígueme").type=="none" and Dialogue.requested_action("No quiero que me acompañes").type=="none","Reported speech and negation cannot execute embedded commands")
+ check(Dialogue.requested_action("¿Puedes acompañarme, por favor?").type=="follow" and Dialogue.requested_action("Could you walk with me please?").type=="follow","Polite bilingual requests are recognized")
+ var rng_before=offline.rng.state
+ offline.chat(npc_id,"Hola")
+ check(offline.rng.state==rng_before,"Greetings do not advance simulation RNG")
+ offline.chat(npc_id,"Háblame de tu familia")
+ var more=offline.chat(npc_id,"Cuéntame más")
+ check(more.intent=="followup" and not more.text.is_empty(),"A follow-up uses the preceding topic")
+ offline.chat(npc_id,"Sígueme")
+ var order_before=offline.s.dialogue.orders.duplicate(true)
+ offline.chat(npc_id,"Cuéntame más")
+ check(offline.s.dialogue.orders==order_before,"A follow-up cannot replay an action")
+ offline.s.dialogue.tensions[str(npc_id)]={"remaining":24.0,"cooldown":0.0}
+ var heir=offline.person(int(offline.s.heir))
+ if not heir.is_empty():
+  offline._succeed(heir,"Test")
+  check(offline.s.dialogue.orders.is_empty() and offline.s.dialogue.tensions.is_empty(),"Changing protagonist clears active orders and hostility")
  citizen.traits[0]=1;citizen.mood=15;citizen.x=sim.player().x+1;citizen.y=sim.player().y
  var trust=sim.relationship(id);var hp=float(sim.player().health)
  answer=sim.chat(id,"Eres un idiota")

@@ -994,7 +994,11 @@ func _succeed(a: Dictionary, reason: String):
 		for soldier in s.agents:
 			if int(soldier.raid)==old_house:soldier.raid=int(a.house);soldier.next_think=0
 	if not old.is_empty() and old.health>0 and old.id!=a.id:old.role="Consejero";old.royal=true
-	if not old.is_empty() and old.id!=a.id:s.requests.clear()
+	if not old.is_empty() and old.id!=a.id:
+		s.requests.clear()
+		# Orders and temporary hostility concern the previous protagonist.
+		# Preserve conversations and long-term relationships, not active commands.
+		s.dialogue.orders.clear();s.dialogue.tensions.clear();s.dialogue.gifts.clear()
 	s.player=a.id;s.house=a.house;s.ruler=a.id;s.exiled=false;s.support=0.0;a.role="Gobernante";a.royal=true
 	var heirs=[]
 	for child in living_children(int(a.id)):heirs.append(child)

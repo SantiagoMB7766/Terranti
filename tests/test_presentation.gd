@@ -69,6 +69,23 @@ func run():
 			check(app.bottom_buttons.size()==4 and not app.council_button.visible,"A new story has four primary actions "+locale+str(dimensions))
 			check(not app.resource_labels.knowledge.get_parent().get_parent().get_parent().visible,"Knowledge is hidden before the first steps "+locale+str(dimensions))
 			await capture("simple_village_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			var npc_id=int(app.sim.s.agents[4].id)
+			app.preferences.values.local_external=false
+			app._chat(npc_id);await settle()
+			var chat_input=app.modal.find_child("ChatInput",true,false)
+			check(chat_input is LineEdit and chat_input.editable,"Native chat input is available without Ollama")
+			if chat_input is LineEdit:
+				chat_input.text="¿En qué trabajas?" if locale=="es" else "What is your job?"
+				chat_input.text_submitted.emit(chat_input.text)
+				await settle()
+				var transcript=app.sim.s.dialogue.threads.get(str(npc_id),[])
+				check(transcript.size()==2 and transcript.back().who=="npc" and chat_input.text.is_empty(),"Native chat sends and renders a single completed exchange")
+				chat_input.text="Cuéntame más" if locale=="es" else "Tell me more"
+				button_with_source(app.modal,"Enviar").pressed.emit()
+				await settle()
+				check(app.sim.s.dialogue.threads[str(npc_id)].size()==4,"Send button completes a second exchange")
+			await capture("native_chat_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			app._close_dialog();app.paused=true;await settle()
 			var player=app.sim.player();var origin=Vector2(player.x,player.y)
 			player.x=20.5;player.y=24.2;app.world.camera=Vector2(20.5,24.0);app.world.follow=false
 			await settle()
@@ -209,6 +226,14 @@ func run():
 			var profile=app.ForeignDialogue.profile(app.sim,id)
 			var age_line="%d años · %s" % [int(profile.age),profile.clan]
 			check(age_line in texts(app.modal) if locale=="es" else app.Language.text(age_line) in texts(app.modal) and app.Language.text(age_line)!=age_line,"Foreign resident age is translated with original clan name")
+			var foreign_input=app.modal.find_child("ChatInput",true,false)
+			if foreign_input is LineEdit:
+				var prior=app.ForeignDialogue.history(app.sim,id).size()
+				foreign_input.text="Hola" if locale=="es" else "Hello"
+				foreign_input.text_submitted.emit(foreign_input.text)
+				await settle()
+				check(app.ForeignDialogue.history(app.sim,id).size()==mini(prior+2,8) and foreign_input.text.is_empty(),"Foreign native chat sends without a local model")
+			else:check(false,"Foreign chat input exists")
 			await capture("foreign_chat_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
 			app._modal_back();await settle()
 			check(is_instance_valid(app.modal) and app.modal.find_child("ForeignPortrait",true,false)!=null,"Back restores foreign resident card")

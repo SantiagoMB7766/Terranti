@@ -1190,5 +1190,20 @@
   "Comarca al noreste · %s": "Area northeast · %s",
   "Comarca al noroeste · %s": "Area northwest · %s",
   "Comarca al sureste · %s": "Area southeast · %s",
-  "Comarca al suroeste · %s": "Area southwest · %s"
+  "Comarca al suroeste · %s": "Area southwest · %s",
+  "¿Cómo estás?": "How are you?",
+  "¿En qué trabajas?": "What is your job?",
+  "¿Puedo ayudarte?": "Can I help?",
+  "¿Cómo va la comida?": "How are the food supplies?",
+  "Háblame de tu familia": "Tell me about your family",
+  "No tengo hijos vivos.": "I have no living children.",
+  "Mis hijos son: %s.": "My children are: %s.",
+  "Somos %d habitantes y tenemos %d alimentos.": "We are %d residents and have %d food.",
+  "Ahora mismo: %s. %s": "Right now: %s. %s",
+  "Tengo %d de energía y %d de salud.": "I have %d energy and %d health.",
+  "También recuerdo esto: %s": "I also remember this: %s",
+  "No tengo otro recuerdo reciente que contarte.": "I have no other recent memory to share.",
+  "Tengo %d años.": "I am %d years old.",
+  "Recuerdo esto: %s": "I remember this: %s",
+  "No tengo recuerdos recientes que contarte.": "I have no recent memories to share."
 }
