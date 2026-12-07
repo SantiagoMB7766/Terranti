@@ -27,6 +27,26 @@ var stream_cancelled=false
 const STREAM_POLL_SECONDS=0.02
 const STREAM_MAX_BYTES=262144
 const STREAM_MAX_CONTENT=8000
+# Keep only the last failing optional model in memory, never in the save.
+static var failed_model=""
+static var failure_count=0
+static var retry_after=0
+
+static func cooldown_remaining(model: String,now_ms: int=-1) -> int:
+	if model.strip_edges().left(100)!=failed_model:return 0
+	var now=Time.get_ticks_msec() if now_ms<0 else now_ms
+	return maxi(0,retry_after-now)
+
+static func note_result(model: String,success: bool,reason: String="",now_ms: int=-1):
+	model=model.strip_edges().left(100)
+	if model.is_empty() or reason=="Petición cancelada.":return
+	if success:
+		if model==failed_model:failed_model="";failure_count=0;retry_after=0
+		return
+	if failed_model!=model:failed_model=model;failure_count=0
+	failure_count=mini(3,failure_count+1)
+	var now=Time.get_ticks_msec() if now_ms<0 else now_ms
+	retry_after=now+30000*(1<<(failure_count-1))
 
 func _ready():
 	use_threads=true
