@@ -16,6 +16,42 @@ const SPECIES={
 	"llama":{"name":"Guanaco","color":"b9a078","food":7,"hide":2,"shape":"deer"},
 	"kangaroo":{"name":"Canguro","color":"b18c68","food":5,"hide":2,"shape":"kangaroo"}}
 static var textures={}
+# Simplified husbandry: these wild species may join an aggregate herd.
+const DOMESTICABLE=["boar","reindeer","llama"]
+const TAME_GRAIN=3
+const TAME_ENERGY=20
+
+static func tame_error(sim,id: int,require_near: bool=true) -> String:
+	var p=sim.player()
+	if p.is_empty() or p.health<=0 or p.age<16 or not sim.can_govern() or sim.Districts.outside(sim):return "Debes ser un gobernante adulto en tu poblado para domesticar."
+	var house=int(p.house)
+	if sim.era_for(house)<2:return "La domesticación se desbloquea con la agricultura."
+	var animal={}
+	for entry in sim.visible_fauna().animals:
+		if int(entry.id)==id:animal=entry;break
+	if animal.is_empty():return "El animal ya no está aquí."
+	if animal.species not in DOMESTICABLE:return "Esta especie no se puede incorporar al rebaño."
+	if Craft.herd_count(sim,house)>=Craft.herd_capacity(sim,house):return "Necesitas espacio libre en un cercado de ganado terminado."
+	if not sim.s.get("manual_action",{}).is_empty():return "Termina el trabajo actual antes de domesticar."
+	if int(p.get("work_period",-1))==sim.Clock.work_period(sim):return "Ya has trabajado este turno. El siguiente empieza en seis horas del mundo."
+	if p.energy<TAME_ENERGY or Craft.amount(sim,house,"grain")<TAME_GRAIN:return "Necesitas 20 de energía y 3 de grano para domesticar."
+	if require_near and Vector2(p.x,p.y).distance_squared_to(Vector2(animal.x,animal.y))>9:return "Acércate al animal antes de domesticar."
+	return ""
+
+static func tame(sim,id: int) -> String:
+	var error=tame_error(sim,id)
+	if not error.is_empty():return error
+	var p=sim.player();var house=int(p.house)
+	var animals=sim.visible_fauna().animals
+	for animal in animals:
+		if int(animal.id)!=id:continue
+		Craft.set_herd(sim,house,Craft.herd_count(sim,house)+1)
+		Craft.add(sim,house,"grain",-TAME_GRAIN);p.energy-=TAME_ENERGY
+		p.work_period=sim.Clock.work_period(sim);p.last_manual_work=sim.s.month;sim.s.last_job=sim.s.month
+		p.skills[0]=minf(20,float(p.skills[0])+0.18)
+		animals.erase(animal);sim.guide_mark(sim.GUIDE_WORK)
+		return "Incorporas un animal silvestre al rebaño."
+	return "El animal ya no está aquí."
 
 static func species(lon: float,lat: float,era: int) -> Array:
 	var result=["bird"]

@@ -1087,6 +1087,10 @@ func build(kind: String, pos: Vector2) -> String:
 	var cell=Vector2i(pos.floor())
 	var costs=building_costs()
 	s.resources.wood-=costs[kind][0];s.resources.stone-=costs[kind][1]
+	# New pens do not create animals. The implicit four founders exist only
+	# for already completed legacy pens until the first recorded transaction.
+	if kind=="livestock_pen" and not s.crafting.get("herds",{}).has(str(int(s.house))):
+		Craft.set_herd(self,int(s.house),Craft.herd_count(self,int(s.house)))
 	generate_building(kind,cell.x,cell.y,int(s.house))
 	s.buildings.back().progress=1.0 if kind=="road" else 0.12
 	if kind!="road":guide_mark(GUIDE_BUILD)
@@ -2310,7 +2314,10 @@ func _advance_construction(site: Dictionary,amount: float):
 			var position=_safe_spawn(Vector2(citizen.x,citizen.y));citizen.x=position.x;citizen.y=position.y;citizen.path=[];citizen.pi=0;citizen.next_think=0
 
 func _remove_structure(site: Dictionary):
+	var house=int(site.house)
+	var herd=Craft.herd_count(self,house) if site.kind=="livestock_pen" else 0
 	s.buildings.erase(site)
+	if site.kind=="livestock_pen":Craft.set_herd(self,house,mini(herd,Craft.herd_capacity(self,house)))
 	if site.kind=="wall":_rebuild_nav()
 
 func attack_range(a: Dictionary) -> float:

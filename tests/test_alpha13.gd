@@ -163,6 +163,30 @@ func run():
  sim.s.crafting.stocks["1"].weapons=1;var old_count=sim.s.fauna.animals.size()
  check(Fauna.hunt(sim,int(animal.id)).begins_with("La caza") and sim.s.fauna.animals.size()==old_count-1 and sim.s.resources.food>food,"Hunting removes an actual animal and grants its supplies")
  check(sim.s.crafting.stocks["1"].weapons==0,"Hunting consumes existing equipment")
+ var tame_world=fresh();var tame_player=tame_world.player();var tame_animal=tame_world.s.fauna.animals[0]
+ tame_animal.species="boar";tame_player.x=tame_animal.x;tame_player.y=tame_animal.y;tame_player.energy=100
+ var tame_id=int(tame_animal.id);var tame_before=tame_world.s.duplicate(true)
+ check(not Fauna.tame_error(tame_world,tame_id).is_empty() and tame_world.s==tame_before,"Domestication is locked before agriculture")
+ tame_world.s.era=2;tame_world.generate_building("livestock_pen",25,27)
+ tame_world.Craft.set_herd(tame_world,1,0);tame_world.Craft.stock(tame_world,1).grain=6.0
+ tame_animal.species="wolf";tame_before=tame_world.s.duplicate(true)
+ check(not Fauna.tame(tame_world,tame_id).begins_with("Incorporas") and tame_world.s==tame_before,"Ineligible species cannot be converted into livestock")
+ tame_animal.species="boar";tame_player.x=0.5;tame_player.y=0.5
+ check(Fauna.tame_error(tame_world,tame_id,false).is_empty() and not Fauna.tame_error(tame_world,tame_id).is_empty(),"Preview allows approaching, confirmation requires proximity")
+ tame_player.x=tame_animal.x;tame_player.y=tame_animal.y
+ tame_world.Craft.set_herd(tame_world,1,8);tame_before=tame_world.s.duplicate(true)
+ check(not Fauna.tame(tame_world,tame_id).begins_with("Incorporas") and tame_world.s==tame_before,"Full enclosure refuses capture without charging")
+ tame_world.Craft.set_herd(tame_world,1,0);var wild_count=tame_world.s.fauna.animals.size()
+ tame_before=tame_world.s.duplicate(true)
+ check(Fauna.tame_error(tame_world,tame_id).is_empty() and tame_world.s==tame_before,"Domestication preview does not mutate state")
+ check(Fauna.tame(tame_world,tame_id).begins_with("Incorporas") and tame_world.s.fauna.animals.size()==wild_count-1 and tame_world.Craft.herd_count(tame_world,1)==1 and tame_player.energy==80 and tame_world.Craft.amount(tame_world,1,"grain")==3,"Capture transfers one real animal and pays energy and grain")
+ tame_before=tame_world.s.duplicate(true)
+ check(not Fauna.tame(tame_world,tame_id).begins_with("Incorporas") and tame_world.s==tame_before,"A captured identity cannot be used twice")
+ var tame_loaded=Sim.new()
+ check(tame_loaded.restore(json_copy(tame_world.s)) and tame_loaded.Craft.herd_count(tame_loaded,1)==1 and tame_loaded.s.fauna.animals.size()==wild_count-1,"Domesticated count and removed wild identity persist")
+ var pen=tame_world.s.buildings.back()
+ tame_world._remove_structure(pen);tame_world.generate_building("livestock_pen",25,27)
+ check(tame_world.Craft.herd_count(tame_world,1)==0,"Destroyed pens do not recreate lost livestock")
  sim=fresh();sim.s.era=2;sim.generate_building("wall",25,24,1);sim._rebuild_nav()
  check(not sim.walkable(Vector2(25.5,24.5)),"A finished palisade blocks routes")
  sim.s.buildings.back().kind="gate";sim._rebuild_nav()

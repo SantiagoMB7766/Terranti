@@ -1122,5 +1122,15 @@
   "Animales disponibles para trabajo o transporte: %d": "Animals available for work or transport: %d",
   "Necesitas un animal disponible, aparte de los reproductores y los trabajos reservados.": "You need an available animal, excluding breeding animals and reserved work.",
   "Preparar buey y carreta · 1 animal, 30 madera, 2 herramientas y 8 grano": "Prepare ox cart · 1 animal, 30 wood, 2 tools and 8 grain",
-  "Este cercado: %d / %d animales": "This pen: %d / %d animals"
+  "Este cercado: %d / %d animales": "This pen: %d / %d animals",
+  "Debes ser un gobernante adulto en tu poblado para domesticar.": "You must be an adult ruler in your settlement to domesticate animals.",
+  "La domesticación se desbloquea con la agricultura.": "Domestication unlocks with agriculture.",
+  "Esta especie no se puede incorporar al rebaño.": "This species cannot join the herd.",
+  "Necesitas espacio libre en un cercado de ganado terminado.": "You need free space in a completed livestock pen.",
+  "Termina el trabajo actual antes de domesticar.": "Finish your current work before domesticating.",
+  "Necesitas 20 de energía y 3 de grano para domesticar.": "You need 20 energy and 3 grain to domesticate.",
+  "Acércate al animal antes de domesticar.": "Approach the animal before domesticating.",
+  "Incorporas un animal silvestre al rebaño.": "You add a wild animal to the herd.",
+  "Domesticación: 3 de grano, 20 de energía y un turno de trabajo. El animal pasa al rebaño.": "Domestication: 3 grain, 20 energy and one work shift. The animal joins the herd.",
+  "Acercarse y domesticar": "Approach and domesticate"
 }
