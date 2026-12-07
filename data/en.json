@@ -1107,5 +1107,16 @@
 	"El clan prioriza la comida por escasez.": "The clan prioritizes food due to scarcity.",
 	"La guerra reduce la producción.": "War reduces production.",
 	"Estimación antes de comercio, tributos, gastos de guerra y cambios de población.": "Estimate before trade, tribute, war costs and population changes.",
-	"Población: %d": "Population: %d"
+	"Población: %d": "Population: %d",
+  "Ganadería": "Livestock",
+  "Rebaño del clan: %d / %d animales": "Clan herd: %d / %d animals",
+  "Alimentación mensual: %d de grano.": "Monthly feed: %d grain.",
+  "Los pastores aprovechan un animal por trabajo. Conservan dos para la reproducción.": "Shepherds use one animal per job. They keep two for breeding.",
+  "Incorporar 2 animales · 6 grano / 4 alimentos": "Acquire 2 animals · 6 grain / 4 food",
+  "Debes gobernar desde tu poblado para ampliar el rebaño.": "You must govern from your settlement to expand the herd.",
+  "Necesitas espacio para dos animales en un cercado terminado.": "You need room for two animals in a completed pen.",
+  "Necesitas 6 de grano y 4 alimentos para incorporar ganado.": "You need 6 grain and 4 food to acquire livestock.",
+  "Incorporas dos animales al rebaño.": "You add two animals to the herd.",
+  "El rebaño necesita conservar dos animales para reproducirse.": "The herd needs to retain two animals for breeding.",
+  "Alberga ganado. Los pastores consumen grano y aprovechan animales para obtener alimento y pieles.": "Houses livestock. Shepherds use grain and animals to produce food and hides."
 }

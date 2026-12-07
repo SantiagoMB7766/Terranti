@@ -2,6 +2,9 @@ extends RefCounted
 const Checks=preload("res://scripts/state_checks.gd")
 const Catalog=preload("res://scripts/history_catalog.gd")
 const CARDINAL=[Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]
+const HERD_PER_PEN=8
+const MAX_HERD=1280
+const BREEDING_RESERVE=2
 
 static func ensure(sim):
 	if not sim.s.has("crafting"):sim.s.crafting={"schema":1,"stocks":{},"jobs":{},"priority":{},"fish":{}}
@@ -42,6 +45,10 @@ static func valid(value,families: int) -> bool:
 		if not Checks.id_key(key) or int(key)>families or not Catalog.RECIPES.has(value.priority[key]):return false
 	for key in value.fish:
 		if not Checks.id_key(key) or int(key)>families or not Checks.number(value.fish[key]) or value.fish[key]<0 or value.fish[key]>100:return false
+	var herds=value.get("herds",{})
+	if not herds is Dictionary or herds.size()>families:return false
+	for key in herds:
+		if not Checks.id_key(key) or int(key)>families or not Checks.integer(herds[key]) or herds[key]<0 or herds[key]>MAX_HERD:return false
 	return true
 
 static func stock(sim,house: int) -> Dictionary:
@@ -57,12 +64,68 @@ static func add(sim,house: int,key: String,value: float):
 	var target=sim.stock_for(house) if key in ["food","wood","stone","knowledge"] else stock(sim,house)
 	target[key]=clampf(float(target.get(key,0))+value,0,1000000000)
 
+# Optional save field: old completed pens start with four breeding animals.
+# Reads are pure; only a livestock transaction or monthly update records them.
+static func herd_capacity(sim,house: int) -> int:
+	return mini(MAX_HERD,HERD_PER_PEN*sim._built_count("livestock_pen",house))
+
+static func herd_count(sim,house: int) -> int:
+	var capacity=herd_capacity(sim,house)
+	return clampi(int(sim.s.crafting.get("herds",{}).get(str(house),4)),0,capacity)
+
+static func set_herd(sim,house: int,count: int):
+	if not sim.s.crafting.has("herds"):sim.s.crafting.herds={}
+	sim.s.crafting.herds[str(house)]=clampi(count,0,MAX_HERD)
+
+static func herd_feed(count: int) -> int:
+	return ceili(count/4.0)
+
+static func herd_report(sim,house: int) -> Dictionary:
+	var count=herd_count(sim,house)
+	return {"count":count,"capacity":herd_capacity(sim,house),"feed":herd_feed(count)}
+
+static func herd_month(sim,house: int):
+	var capacity=herd_capacity(sim,house)
+	if capacity==0 and not sim.s.crafting.get("herds",{}).has(str(house)):return
+	var count=herd_count(sim,house)
+	var needed=herd_feed(count)
+	var paid=mini(needed,floori(amount(sim,house,"grain")))
+	if paid>0:add(sim,house,"grain",-paid)
+	if paid<needed:count=maxi(0,count-2*(needed-paid))
+	elif count>=BREEDING_RESERVE:count=mini(capacity,count+maxi(1,floori(count/4.0)))
+	set_herd(sim,house,count)
+
+static func herd_restock_error(sim,house: int) -> String:
+	if not sim.can_govern() or house!=int(sim.s.house) or sim.Districts.outside(sim):return "Debes gobernar desde tu poblado para ampliar el rebaño."
+	if sim.era_for(house)<2 or herd_capacity(sim,house)-herd_count(sim,house)<2:return "Necesitas espacio para dos animales en un cercado terminado."
+	if amount(sim,house,"grain")<6 or amount(sim,house,"food")<4:return "Necesitas 6 de grano y 4 alimentos para incorporar ganado."
+	return ""
+
+static func restock_herd(sim,house: int) -> String:
+	var reason=herd_restock_error(sim,house)
+	if not reason.is_empty():return reason
+	var count=herd_count(sim,house)
+	add(sim,house,"grain",-6);add(sim,house,"food",-4);set_herd(sim,house,count+2)
+	return "Incorporas dos animales al rebaño."
+
+# Called before ownership of the physical pens changes.
+static func transfer_herd(sim,old_house: int,new_house: int):
+	if old_house==new_house:return
+	if herd_capacity(sim,old_house)==0 and not sim.s.crafting.get("herds",{}).has(str(old_house)):return
+	var count=herd_count(sim,old_house)+herd_count(sim,new_house)
+	set_herd(sim,old_house,0);set_herd(sim,new_house,count)
+
 static func error(sim,house: int,id: String) -> String:
 	if not Catalog.RECIPES.has(id):return "Receta desconocida."
 	var recipe=Catalog.RECIPES[id]
 	if recipe.has("tech") and not sim.Civ.has_tech(sim,house,recipe.tech):return "Investiga "+Catalog.TECHS[recipe.tech].name+"."
 	if sim.era_for(house)<int(recipe.era):return "Se abre en "+Catalog.ERAS[int(recipe.era)]+"."
 	if sim._built_count(recipe.building,house)==0:return "Necesita "+sim.building_label(recipe.building,house)+" terminado."
+	if id=="tend_herd":
+		var pending=0
+		for job in sim.s.crafting.jobs.values():
+			if int(job.house)==house and job.recipe==id:pending+=1
+		if herd_count(sim,house)-pending<=BREEDING_RESERVE:return "El rebaño necesita conservar dos animales para reproducirse."
 	for key in recipe.inputs:
 		if amount(sim,house,key)<float(recipe.inputs[key]):return "Falta "+material_label(key)+"."
 	return ""
@@ -98,11 +161,14 @@ static func work(sim,a: Dictionary,dt: float):
 		var site=worksite(sim,int(a.house),Catalog.RECIPES[recipe].building)
 		if site.x<0 or Vector2(a.x,a.y).distance_to(site)>2.8 or not begin(sim,a,recipe):return
 	var job=sim.s.crafting.jobs[key];var recipe=Catalog.RECIPES[job.recipe]
+	if job.recipe=="tend_herd" and herd_count(sim,int(job.house))<=BREEDING_RESERVE:
+		cancel(sim,int(a.id));a.next_think=0;return
 	var site=worksite(sim,int(job.house),recipe.building)
 	if site.x<0 or Vector2(a.x,a.y).distance_to(site)>2.8:return
 	job.progress+=maxf(0,dt)*(1+minf(0.25,float(a.skills[1])*0.015))
 	a.energy=maxf(0,a.energy-dt*0.15)
 	if job.progress>=float(recipe.seconds):
+		if job.recipe=="tend_herd":set_herd(sim,int(job.house),herd_count(sim,int(job.house))-1)
 		for resource in recipe.outputs:add(sim,int(job.house),resource,float(recipe.outputs[resource]))
 		sim.s.crafting.jobs.erase(key);a.skills[1]=minf(20,a.skills[1]+0.12);a.next_think=0
 
@@ -209,3 +275,4 @@ static func month(sim):
 		var house=int(family.id);var inventory=stock(sim,house)
 		inventory.tools=maxf(0,float(inventory.tools)-sim._population_of(house)*0.025)
 		sim.s.crafting.fish[str(house)]=minf(100,float(sim.s.crafting.fish.get(str(house),100))+4)
+		herd_month(sim,house)

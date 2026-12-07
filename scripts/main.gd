@@ -868,6 +868,8 @@ func _building_card(id: int):
 	_button(side,"Caminar hasta aquí",func():_walk_to(Vector2(b.x,b.y)+Vector2(0.5,0.5)),true)
 	if b.kind=="hearth" and int(b.house)==int(sim.s.house):_button(side,"Descansar",func():_notify(sim.rest_player());_refresh_side())
 	if Districts.outside(sim):_button(side,"Descansar en el campamento",func():_notify(sim.rest_player());_refresh_side())
+	if b.kind=="livestock_pen" and b.progress>=1 and not Districts.outside(sim):
+		_herd_panel(int(b.house))
 	if b.kind=="farm" and b.progress>=1:
 		var bonus=sim.Land.bonuses(sim,b)
 		_paragraph(side,"Producción: +%d%% · Agua: %s · Granero: %s" % [roundi((bonus.factor-1)*100),"Sí" if bonus.water else "No","Sí" if bonus.granary else "No"],14,GOLD)
@@ -1736,12 +1738,25 @@ func _civilization_panel():
 		_symbol_row(side,Catalog.era_icon(i),("● " if i==era else "✓ " if i<era else "· ")+Sim.ERAS[i],14)
 	_button(side,"Leer la crónica del clan",func():_open_tab("Historia"))
 
+func _herd_panel(house: int):
+	var herd=Craft.herd_report(sim,house)
+	_section(side,"Ganadería")
+	_paragraph(side,"Rebaño del clan: %d / %d animales" % [herd.count,herd.capacity],16,GOLD)
+	_paragraph(side,"Alimentación mensual: %d de grano." % herd.feed,14,TEXT)
+	_paragraph(side,"Los pastores aprovechan un animal por trabajo. Conservan dos para la reproducción.",13,MUTED)
+	if house==int(sim.s.house) and sim.can_govern() and not Districts.outside(sim):
+		var error=Craft.herd_restock_error(sim,house)
+		var button=_button(side,"Incorporar 2 animales · 6 grano / 4 alimentos",func():_notify(Craft.restock_herd(sim,house));_refresh_side())
+		button.disabled=not error.is_empty()
+		if button.disabled:button.tooltip_text=Language.text(error)
+
 func _crafting_panel():
 	_label(side,"El taller del poblado",23,GOLD,true)
 	_paragraph(side,"Los artesanos reservan materiales al empezar y necesitan trabajar junto al edificio. Elegir una prioridad no fabrica nada al instante.",14,TEXT)
 	_button(side,"Asignar oficios",func():_open_tab("Habitantes"))
 	_section(side,"Reservas de materiales")
 	for key in Catalog.MATERIALS:_symbol_row(side,key,"%s · %.1f" % [Catalog.MATERIALS[key],Craft.amount(sim,int(sim.s.house),key)],13)
+	if Craft.herd_capacity(sim,int(sim.s.house))>0:_herd_panel(int(sim.s.house))
 	_section(side,"Trabajos en curso")
 	var active=0
 	for key in sim.s.crafting.jobs:
