@@ -51,7 +51,7 @@ func run():
 	check(near_fire[1].kind=="building" and near_fire[2].y==24.2,"A person standing in front of the fire is drawn in front")
 	check(painter.depth_before({"kind":"building","y":24.0},{"kind":"agent","y":24.0}),"A person on the same baseline remains visible")
 	check(art.resolve("hearth",0)==art.resolve("hearth",0),"Hearth texture is cached")
-	app=load("res://main.tscn").instantiate();root.add_child(app);app.smoke_mode=true;app.preferences.values.auto_pause=false;app.preferences.values.advanced=false;app.preferences.values.local_model=""
+	app=load("res://main.tscn").instantiate();app.smoke_mode=true;root.add_child(app);app.preferences.values.auto_pause=false;app.preferences.values.advanced=false;app.preferences.values.local_model=""
 	for dimensions in [Vector2i(1360,850),Vector2i(720,1280),Vector2i(1280,720)]:
 		root.size=dimensions;await settle()
 		for locale in ["es","en"]:

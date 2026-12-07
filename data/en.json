@@ -1148,5 +1148,7 @@
   "Estoy agotado. Me vendría bien descansar. ¿Qué tienes en mente?": "I'm exhausted. I could use some rest. What do you have in mind?",
   "Cuéntame algo más. ¿Qué tienes en mente?": "Tell me more. What do you have in mind?",
   "Aún no confío demasiado en ti. ¿Qué tienes en mente?": "I don't quite trust you yet. What do you have in mind?",
-  "Tengo un rato antes de seguir con mis tareas. ¿Qué tienes en mente?": "I have a moment before returning to work. What do you have in mind?"
+  "Tengo un rato antes de seguir con mis tareas. ¿Qué tienes en mente?": "I have a moment before returning to work. What do you have in mind?",
+  "No se pudieron borrar todos los guardados de prueba.": "Not all playtest saves could be deleted.",
+  "Alfa 0.21 · Las partidas se borran al reiniciar": "Alpha 0.21 · Stories are deleted on restart"
 }
