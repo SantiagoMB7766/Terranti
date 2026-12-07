@@ -525,10 +525,12 @@ func _decide(a: Dictionary):
 	if a.id == s.player or bool(s.get("game_over",false)) or Planet.away(self,int(a.id)): return
 	var options = Society.options(self,a)+Craft.options(self,a)+Dialogue.options(self,a)
 	var mind=Mind.ensure(a,int(s.month))
-	var h = home(int(s.house)) if s.exiled and int(a.house)==int(player().house) else home(int(a.house))
-	var own = int(a.house)==int(s.house)
-	var war = relation(int(a.house)).get("status", "peace") == "war" if not own else false
-	var stock=s.resources if own or (s.exiled and a.house==player().house) else _rival_stock(int(a.house))
+	var house=int(a.house)
+	var own=house==int(s.house)
+	var former_house=bool(s.exiled) and house==int(player().house)
+	var h=home(int(s.house) if former_house else house)
+	var war=relation(house).get("status","peace")=="war" if not own else false
+	var stock=s.resources if own or former_house else _rival_stock(house)
 	var rest_pos=Vector2(a.x,a.y) if int(a.raid)>0 or war else h
 	var threat=_nearest_threat(a,6.0)
 	if not threat.is_empty():
@@ -556,11 +558,16 @@ func _decide(a: Dictionary):
 		if float(a.get("morale",75))<22:destination=h
 		options.append({"task":"Vigilar","value":70 if int(a.raid)>0 else 55,"why":"Marcha hacia un poblado rival." if int(a.raid)>0 else "Protege el poblado y sus caminos.","pos":destination})
 	else:
+		var origin=Vector2(a.x,a.y)
 		var build_pos=Vector2(-1,-1)
 		var farm_pos=Vector2(-1,-1)
+		var nearest_build=INF
 		for site in s.buildings:
-			if site.house!=a.house:continue
-			if site.progress<1 and (build_pos.x<0 or Vector2(a.x,a.y).distance_squared_to(Vector2(site.x+0.5,site.y+0.5))<Vector2(a.x,a.y).distance_squared_to(build_pos)):build_pos=Vector2(site.x+0.5,site.y+0.5)
+			if int(site.house)!=house:continue
+			if site.progress<1:
+				var point=Vector2(site.x+0.5,site.y+0.5)
+				var distance=origin.distance_squared_to(point)
+				if distance<nearest_build:nearest_build=distance;build_pos=point
 			if site.kind=="farm" and site.progress>=1 and farm_pos.x<0:farm_pos=Vector2(site.x+0.5,site.y+0.5)
 		var jobs = [{"task":"Recolectar","role":"Recolector","resource":"food","pos":h+Vector2(-4,3)}, {"task":"Cortar madera","role":"Leñador","resource":"wood","pos":_resource(a,1)}, {"task":"Extraer piedra","role":"Cantero","resource":"stone","pos":_resource(a,2)}, {"task":"Cultivar","role":"Agricultor","resource":"food","pos":farm_pos}, {"task":"Investigar","role":"Sabio","resource":"knowledge","pos":h}, {"task":"Construir","role":"Constructor","resource":"wood","pos":build_pos}]
 		var population=_population_of(int(a.house))
@@ -569,7 +576,7 @@ func _decide(a: Dictionary):
 			if job.task=="Cultivar" and Civ.era_for(self,int(a.house))<2:continue
 			var score=Mind.job_score(a,job,stock,population)
 			if own and ((s.civilization.focus=="subsistence" and job.resource=="food") or (s.civilization.focus=="society" and job.resource=="knowledge")):score+=6
-			options.append({"task":job.task,"value":score-minf(18.0,Vector2(a.x,a.y).distance_to(job.pos)*0.65),"why":Mind.job_reason(a,job,stock),"pos":job.pos})
+			options.append({"task":job.task,"value":score-minf(18.0,origin.distance_to(job.pos)*0.65),"why":Mind.job_reason(a,job,stock),"pos":job.pos})
 	options.sort_custom(func(x,y):return x.value>y.value)
 	a.thoughts=[]
 	for option in options.slice(0,3): a.thoughts.append({"task":option.task,"value":roundi(option.value)})
