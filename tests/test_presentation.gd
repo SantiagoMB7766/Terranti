@@ -43,6 +43,14 @@ func run():
 	var layers=[{"kind":"agent","y":20.0},{"kind":"animal","y":18.0},{"kind":"building","y":19.0}]
 	layers.sort_custom(painter.depth_before)
 	check(layers[0].kind=="animal" and layers[1].kind=="building" and layers[2].kind=="agent","Mixed world entities use the same depth order")
+	var art=preload("res://scripts/building_art.gd")
+	var fire_rect=art.world_rect("hearth",0,Vector2(20,23))
+	check(painter.building_depth(23.0)==24.0 and fire_rect.end.y==24*28 and fire_rect.size.x==38.0,"Hearth is compact and its ground anchor matches its render depth")
+	var near_fire=[{"kind":"agent","y":24.2},{"kind":"building","y":painter.building_depth(23.0)},{"kind":"agent","y":23.7}]
+	near_fire.sort_custom(painter.depth_before)
+	check(near_fire[1].kind=="building" and near_fire[2].y==24.2,"A person standing in front of the fire is drawn in front")
+	check(painter.depth_before({"kind":"building","y":24.0},{"kind":"agent","y":24.0}),"A person on the same baseline remains visible")
+	check(art.resolve("hearth",0)==art.resolve("hearth",0),"Hearth texture is cached")
 	app=load("res://main.tscn").instantiate();root.add_child(app);app.smoke_mode=true;app.preferences.values.auto_pause=false;app.preferences.values.advanced=false;app.preferences.values.local_model=""
 	for dimensions in [Vector2i(1360,850),Vector2i(720,1280),Vector2i(1280,720)]:
 		root.size=dimensions;await settle()
@@ -57,6 +65,11 @@ func run():
 			check(app.bottom_buttons.size()==4 and not app.council_button.visible,"A new story has four primary actions "+locale+str(dimensions))
 			check(not app.resource_labels.knowledge.get_parent().get_parent().get_parent().visible,"Knowledge is hidden before the first steps "+locale+str(dimensions))
 			await capture("simple_village_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			var player=app.sim.player();var origin=Vector2(player.x,player.y)
+			player.x=20.5;player.y=24.2;app.world.camera=Vector2(20.5,24.0);app.world.follow=false
+			await settle()
+			await capture("hearth_depth_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			player.x=origin.x;player.y=origin.y;app.world.follow=true
 			app._open_tab("Pueblo");await settle()
 			var residents_button=button_with_source(app.side,"Conocer a los habitantes")
 			check(residents_button!=null,"First steps offer the residents list")
