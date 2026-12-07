@@ -26,6 +26,22 @@ func reference_rate(sim,house: int) -> float:
   if a.role in ["Sabio","Maestro","Investigador"]:rate=maxf(rate,1.0+minf(0.5,float(a.skills[3])*0.025))
   elif a.role in ["Gobernante","Consejero"]:rate=maxf(rate,0.4)
  return rate
+# Exhaustive baseline: no pruning; preserve the original route ranking.
+func reference_refuge(sim,origin: Vector2,enemy: Vector2,hearth: Vector2) -> Vector2:
+ var best=origin;var best_score=-INF;var candidates=[]
+ if origin.distance_to(hearth)<8:candidates.append(hearth)
+ for offset in [Vector2(-4,0),Vector2(4,0),Vector2(0,-4),Vector2(0,4),Vector2(-3,-3),Vector2(3,-3),Vector2(-3,3),Vector2(3,3)]:candidates.append((origin+offset).floor()+Vector2(0.5,0.5))
+ for candidate in candidates:
+  if not sim.walkable(candidate):continue
+  var route=sim.nav.get_id_path(Vector2i(origin.floor()),Vector2i(candidate.floor()))
+  if route.is_empty():continue
+  var safe=true
+  for point in route:
+   if (Vector2(point)+Vector2(0.5,0.5)).distance_to(enemy)<minf(2.5,origin.distance_to(enemy)-0.2):safe=false;break
+  if not safe:continue
+  var score=candidate.distance_to(enemy)*4-candidate.distance_to(hearth)*0.15-route.size()*0.2
+  if score>best_score:best_score=score;best=candidate
+ return best
 func run():
  check(Clock.MONTH_SECONDS*12==3600 and Clock.DAY_SECONDS==10,"A game year lasts exactly one played hour at 1x")
  check(Clock.SPEEDS==[0.5,1.0,2.0,4.0,8.0],"Only the requested slow and fast speeds are offered")
@@ -88,6 +104,17 @@ func run():
  check(sim.in_attack_range(guard,target),"Archer range reaches four clear tiles")
  sim.generate_building("wall",22,24,1);sim._rebuild_nav()
  check(not sim.in_attack_range(guard,target),"A completed wall blocks an archer's line of sight")
+ var refuge_matches=true;var refuge_cases=0
+ for refuge_origin in [Vector2(20.5,24.5),Vector2(21.5,23.5),Vector2(25.5,24.5)]:
+  if not sim.walkable(refuge_origin):continue
+  for enemy_offset in [Vector2.ZERO,Vector2(0.1,0),Vector2(1,0),Vector2(-2,1),Vector2(0,-4),Vector2(4,3),Vector2(-4,-3)]:
+   var refuge_enemy=refuge_origin+enemy_offset
+   for refuge_hearth in [Vector2(20.5,24.5),Vector2(40.5,24.5)]:
+    var actual_refuge=sim._refuge({"x":refuge_origin.x,"y":refuge_origin.y},{"x":refuge_enemy.x,"y":refuge_enemy.y},refuge_hearth)
+    refuge_matches=refuge_matches and actual_refuge==reference_refuge(sim,refuge_origin,refuge_enemy,refuge_hearth)
+    refuge_cases+=1
+ check(refuge_cases>=14 and refuge_matches,"Pruned refuge searches match exhaustive safe-route selection")
+
  # Compare the optimized ray against the original sampling over nearby terrain.
  var ray_origin={"x":20.5,"y":24.5,"unit":"archer"}
  var ray_matches=true
