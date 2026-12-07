@@ -172,7 +172,7 @@ static func send(sim,id: int,text: String,meaning: String="") -> Dictionary:
 				if member.house==a.house and member.health>0 and member.role=="Guardián":guards+=1
 			reply="Una guerra aparta trabajadores y consume provisiones. Nuestro clan tiene %d guardianes. Habla con el consejo antes de movilizarlos." % guards
 		"craft":reply="El banco de talla necesita sílex y madera. Un artesano reserva los materiales y trabaja junto al edificio. En Taller puedes ver qué falta; los metales requieren minero, combustible y fundición."
-		"history":reply="Abre Desarrollo para ver conocimiento, años y producción exigidos. No basta con acumular saber: cada transición tiene sus requisitos."
+		"history":reply="Nuestro clan vive en la etapa: %s." % Civ.ERAS[sim.era_for(int(a.house))]
 		"greet":reply=["Hola, "+p.name+". ¿Qué necesitas saber?","Me alegra verte. ¿Hablamos del trabajo o de lo que ocurre en el clan?","Te escucho. Hoy estoy "+("preocupado por nuestras reservas." if a.hunger>50 else "ocupado con mi trabajo.")][posmod(int((str(sim.s.seed)+":"+str(id)+":"+text+":"+str(sim.s.month)).hash()),3)]
 		"request":reply="Te he oído. Veamos qué puedo hacer."
 		_:

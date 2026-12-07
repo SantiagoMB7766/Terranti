@@ -3,6 +3,7 @@ const Sim=preload("res://scripts/simulation.gd")
 const Clock=preload("res://scripts/game_clock.gd")
 const Planet=preload("res://scripts/planet.gd")
 const Dialogue=preload("res://scripts/social_dialogue.gd")
+const Language=preload("res://scripts/language.gd")
 const ForeignDialogue=preload("res://scripts/foreign_dialogue.gd")
 const Fauna=preload("res://scripts/fauna.gd")
 const Manual=preload("res://scripts/manual_work.gd")
@@ -19,6 +20,19 @@ func fresh(seed: int=59173):
 func json_copy(value):return JSON.parse_string(JSON.stringify(value))
 func run():
  check(Dialogue.intent("¿En qué época estamos?")=="history" and Dialogue.intent("What era are we in?")=="history","Historical questions recognized in Spanish and English")
+ var history_world=fresh();history_world.s.era=2;history_world.s.families[1].era=4
+ var local_resident=0;var rival_resident=0
+ for resident in history_world.s.agents:
+  if resident.id!=history_world.s.player and resident.house==1:local_resident=int(resident.id)
+  if resident.house==2:rival_resident=int(resident.id)
+ var local_history=history_world.chat(local_resident,"¿En qué época estamos?")
+ var rival_history=history_world.chat(rival_resident,"What era are we in?")
+ check(local_history.text=="Nuestro clan vive en la etapa: "+history_world.Civ.ERAS[2]+".","Local historical reply reads the resident clan era")
+ check(rival_history.text=="Nuestro clan vive en la etapa: "+history_world.Civ.ERAS[4]+".","Rival resident describes their own era rather than the player's")
+ Language.use("en")
+ check(Language.text(local_history.text)=="Our clan lives in the Neolithic.","Historical reply translates its actual era")
+ Language.use("es")
+
  var foreign_info={"age":34,"family":{"parent":"Aran","second_parent":"Mira","partner":"Lina","children":["Nara"],"siblings":["Taro"]}}
  check(ForeignDialogue.context_reply(foreign_info,"age",false,"Neolítico")=="Tengo 34 años." and ForeignDialogue.context_reply(foreign_info,"age",true,"Neolithic")=="I am 34 years old.","Foreign replies use the recorded age in both languages")
  check(ForeignDialogue.context_reply(foreign_info,"history",true,"Neolithic")=="Our clan is in the Neolithic.","Foreign historical replies use the localized actual era")
