@@ -77,6 +77,20 @@ static func set_herd(sim,house: int,count: int):
 	if not sim.s.crafting.has("herds"):sim.s.crafting.herds={}
 	sim.s.crafting.herds[str(house)]=clampi(count,0,MAX_HERD)
 
+# Partition the aggregate herd over finished pens in stable building order.
+# This is a derived render view, not another animal population or save field.
+static func herd_distribution(sim,buildings: Array) -> Dictionary:
+	var distribution={};var remaining={}
+	var recorded=sim.s.crafting.get("herds",{})
+	for site in buildings:
+		if site.kind!="livestock_pen" or float(site.progress)<1.0:continue
+		var house=int(site.house)
+		if not remaining.has(house):remaining[house]=clampi(int(recorded.get(str(house),4)),0,MAX_HERD)
+		var count=mini(HERD_PER_PEN,int(remaining[house]))
+		distribution[int(site.id)]=count
+		remaining[house]-=count
+	return distribution
+
 static func herd_feed(count: int) -> int:
 	return ceili(count/4.0)
 

@@ -229,6 +229,7 @@ func _draw():
 	var ground_bounds=bounds.grow(2.0)
 	var visible_world=bounds.grow(6.0)
 	var buildings=simulation.visible_buildings()
+	var herd_counts=simulation.Craft.herd_distribution(simulation,buildings) if not simulation.Districts.outside(simulation) else {}
 	var agents=simulation.visible_agents()
 	draw_set_transform(offset,0,Vector2.ONE*zoom)
 	draw_texture_rect(ground,Rect2(0,0,Sim.W*Sim.TILE,Sim.H*Sim.TILE),false)
@@ -252,7 +253,7 @@ func _draw():
 			if visible_world.has_point(point):drawn.append({"y":point.y,"kind":"foreign_resident","data":row,"era":layout.era,"point":point})
 	var cleared_cells={}
 	for field in buildings:
-		if field.kind!="farm":continue
+		if field.kind not in ["farm","livestock_pen"]:continue
 		var area=simulation.Land.footprint(Vector2(field.x,field.y))
 		for y in range(area.position.y,area.end.y):
 			for x in range(area.position.x,area.end.x):cleared_cells[Vector2i(x,y)]=true
@@ -274,7 +275,7 @@ func _draw():
 			draw_texture_rect(Fauna.texture(entry.data.species),Rect2(foot-Vector2(16,21),Vector2(32,24)),false)
 			continue
 		if entry.kind=="building":
-			_building(entry.data)
+			_building(entry.data,int(herd_counts.get(int(entry.data.id),0)))
 			continue
 		if entry.kind=="foreign_building":
 			var b=entry.data;var texture=Art.resolve(b.kind,int(entry.era))
@@ -382,16 +383,16 @@ func _draw():
 static func depth_before(a: Dictionary,b: Dictionary) -> bool:
 	return float(a.y)<float(b.y)
 
-func _building(b: Dictionary):
+func _building(b: Dictionary,herd_count: int=0):
 	var p=Vector2(b.x,b.y)*Sim.TILE
-	var texture=Art.resolve(str(b.kind),Civ.era_for(simulation,int(b.house)),int(posmod(int(simulation.s.month),12)/3))
+	var texture=Art.herd_texture(herd_count) if b.kind=="livestock_pen" else Art.resolve(str(b.kind),Civ.era_for(simulation,int(b.house)),int(posmod(int(simulation.s.month),12)/3))
 	if texture==null:return
 	var alpha=0.55 if float(b.progress)<1.0 else 1.0
 	if b.kind=="road":
 		draw_texture_rect(texture,Rect2(p,Vector2(28,28)),false,Color(1,1,1,alpha))
 		return
 	var rect=Art.world_rect(str(b.kind),Civ.era_for(simulation,int(b.house)),Vector2(b.x,b.y))
-	if b.kind!="farm":draw_ellipse_shadow(Vector2(b.x+0.5,b.y+1)*Sim.TILE)
+	if b.kind not in ["farm","livestock_pen"]:draw_ellipse_shadow(Vector2(b.x+0.5,b.y+1)*Sim.TILE)
 	draw_texture_rect(texture,rect,false,Color(1,1,1,alpha))
 	if int(b.id)==selected_building:draw_arc(p+Vector2(0,29),25,0,TAU,32,Color("ffe3a0"),2)
 	if float(b.progress)<1:
