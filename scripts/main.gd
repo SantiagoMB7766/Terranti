@@ -780,6 +780,24 @@ func _find_work(job: String):
 	if p.is_empty():return
 	var available=Manual.availability(sim)
 	if not available.is_empty():_notify(available);return
+	if job=="farm":
+		if Districts.outside(sim) or p.age<16 or sim.era_for(int(p.house))<2:
+			_notify(Manual.error(sim,job));return
+		if Manual.error(sim,job).is_empty():
+			_notify(Manual.start(sim,job));_refresh_side();_refresh_hud();return
+		var fields=[]
+		var start=Vector2(p.x,p.y)
+		for site in sim.s.buildings:
+			if site.kind=="farm" and site.house==p.house and site.progress>=1:
+				var point=Vector2(site.x+0.5,site.y+0.5)
+				fields.append({"point":point,"distance":start.distance_squared_to(point)})
+		fields.sort_custom(func(a,b):return a.distance<b.distance)
+		for field in fields:
+			var access=_resource_access(field.point)
+			if access.x<0:continue
+			if _walk_to(access):pending_work=job
+			return
+		_notify("No hay un campo de cultivo terminado y accesible de tu clan.");return
 	var kind=1 if job=="wood" else 2 if job=="stone" else 3 if job=="fish" else 0
 	var origin=Vector2(p.x,p.y)
 	var candidates=[]
@@ -849,6 +867,14 @@ func _building_card(id: int):
 	if b.kind=="farm" and b.progress>=1:
 		var bonus=sim.Land.bonuses(sim,b)
 		_paragraph(side,"Producción: +%d%% · Agua: %s · Granero: %s" % [roundi((bonus.factor-1)*100),"Sí" if bonus.water else "No","Sí" if bonus.granary else "No"],14,GOLD)
+		if not Districts.outside(sim) and int(b.house)==int(sim.player().house) and sim.player().age>=16 and sim.era_for(int(b.house))>=2:
+			_button(side,"Trabajar este campo",func():
+				var available=Manual.availability(sim)
+				if not available.is_empty():_notify(available);return
+				var point=Vector2(b.x,b.y)+Vector2(0.5,0.5)
+				var p=sim.player()
+				if Vector2(p.x,p.y).distance_to(point)<=3.0:_notify(Manual.start(sim,"farm"));_refresh_side()
+				else:_gather_at("farm",point))
 	if b.progress<1.0 and int(b.house)==int(sim.s.house):
 		_button(side,"Ayudar en la obra",func():_notify(sim.help_construction());_refresh_side())
 		var refund=sim.construction_refund(id)
@@ -1154,6 +1180,7 @@ func _life_panel():
 	_paragraph(side,"Un turno cada seis horas del mundo. Lo recogido permanece en la mochila hasta regresar al poblado." if Districts.outside(sim) else "Un turno cada seis horas del mundo. El trabajo requiere unos segundos junto al recurso. Si gobiernas, la producción va al almacén. Si eres ciudadano, recibes provisiones personales.",13)
 	for entry in [["food","Recoger alimento"],["wood","Cortar madera"],["stone","Extraer piedra"],["fish","Pescar"]]:
 		_button(side,entry[1],func():_find_work(entry[0]))
+	if not Districts.outside(sim) and p.age>=16 and sim.era_for(int(p.house))>=2:_button(side,"Trabajar un campo de cultivo",func():_find_work("farm"))
 	if sim.can_govern():_button(side,"Ayudar en una construcción cercana",func():_notify(sim.help_construction());_refresh_side())
 	_button(side,"Cambiar apariencia",_appearance)
 	_button(side,"Cazar un animal cercano",_find_hunt)

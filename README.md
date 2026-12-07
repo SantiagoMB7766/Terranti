@@ -73,6 +73,8 @@ Si ya clonaste el proyecto con GitHub Desktop, no hace falta volver a clonarlo. 
 
 El calendario usa una periodización occidental simplificada: las transiciones tecnológicas no ocurrieron a la vez en todo el mundo. No asignar fechas universales a los avances ni inventar edades futuras; electricidad, informática y cohetes pertenecen a la Contemporánea.
 
+La agricultura personal permite trabajar campos terminados desde la ficha del edificio o Vida. El trabajo requiere un adulto, agricultura desbloqueada, proximidad, energía y un turno de seis horas del mundo. La cosecha usa las bonificaciones de agua y granero y un ajuste estacional; el gobernante aporta comida y grano al almacén, el ciudadano obtiene provisiones propias. La azada se muestra durante la tarea. Las partidas anteriores se mantienen compatibles; la nueva acción temporal solo se puede abrir con versiones que la reconozcan. Regresiones de trabajo y guardado añadidas, CI pendiente.
+
 ## IA y conversaciones locales
 
 La IA de utilidad da prioridad a la supervivencia también en menores con hambre o salud crítica; conserva el intervalo de estabilidad de objetivos tras recuperarse y las restricciones de trabajo por edad. Cinco regresiones de transición superadas en CI 47718622137; PR #26 integrado.
