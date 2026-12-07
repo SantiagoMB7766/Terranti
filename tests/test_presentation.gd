@@ -102,6 +102,8 @@ func run():
 			app._world_building(int(app.sim.s.buildings.back().id));await settle();app.Language.refresh(app)
 			var farm_button=button_with_source(app.side,"Trabajar este campo")
 			check(farm_button!=null and farm_button.text==("Work this field" if locale=="en" else "Trabajar este campo"),"Field card exposes translated manual farming")
+			check(app.context_title.text==("Field" if locale=="en" else "Cultivo"),"Field title is translated")
+			check(("Produces food and grain with farmers." if locale=="en" else "Produce alimentos y grano con agricultores.") in texts(app.side),"Field description is translated")
 			if farm_button!=null:farm_button.pressed.emit()
 			check(app.sim.s.manual_action.get("job","")=="farm" and app.sim.Manual.tool(app.sim,app.sim.player())=="farm","Field button starts actual cultivation")
 			app.world.follow=false;app.world.camera=Vector2(23.5,27.5);await settle()
@@ -119,7 +121,9 @@ func run():
 			await capture("simple_settings_%s_%dx%d" % [locale,dimensions.x,dimensions.y]);app._close_dialog()
 			check(not app.world.background_idle,"Closing the modal resumes normal world rendering "+locale+str(dimensions))
 			# Use the real journey and census instead of fake interface records.
+			app._notify("Aviso de la historia anterior")
 			app.sim.create("Clan del Roble","Aren",app.look,-3.7,40.4,1,59173);app._play();app.paused=true
+			check(not app.toast_panel.visible and app.toast_time==0.0 and app.toast.text.is_empty(),"A new story clears previous notifications")
 			app.sim.s.planet.regions.PRT.known=true;app.sim.s.planet.regions.PRT.clans[0].status="peace"
 			var visit=app.sim.Districts.Visit
 			var prior_budget=app.sim.s.duplicate(true)
@@ -151,6 +155,8 @@ func run():
 			check(warning in texts(app.modal) and app.sim.s==warning_snapshot,"Insufficient supplies show a translated warning without changing state")
 			var return_button=button_with_source(app.modal,"Emprender regreso")
 			check(return_button!=null and not return_button.disabled,"Low rations never disable returning home")
+			var rest_button=button_with_source(app.modal,"Descansar junto a la hoguera")
+			check(rest_button!=null and rest_button.disabled,"Empty provisions disable rest but not retreat")
 			await capture("expedition_shortfall_%s_%dx%d" % [locale,dimensions.x,dimensions.y]);app._close_dialog()
 			app.sim.s.districts.bag.food=provision_stock
 			var resident=visit.layout(app.sim).residents[0]

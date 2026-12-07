@@ -214,6 +214,10 @@ func _style(bg: Color, border: Color, radius: int = 8) -> StyleBoxFlat:
 	return style
 
 func _clear():
+	# Notifications belong to the screen/story that emitted them.
+	toast_time=0.0
+	if is_instance_valid(toast):toast.text=""
+	if is_instance_valid(toast_panel):toast_panel.hide()
 	if is_instance_valid(modal):modal.queue_free();modal=null
 	for window in modal_history:
 		if is_instance_valid(window):window.queue_free()
@@ -1978,7 +1982,7 @@ func _foreign_plan(code: String,index: int):
 	if plan.is_empty():_notify("No hay una ruta conocida hasta este asentamiento.");return
 	var content=_dialog("Viaje personal",560)
 	_paragraph(content,sim.s.planet.regions[code].clans[index].name,23,GOLD,true)
-	_paragraph(content,"%.0f km de ida · %.1f días por trayecto · %d raciones para el grupo" % [plan.km,plan.duration/Clock.DAY_SECONDS,int(plan.food)],16,TEXT)
+	_paragraph(content,"%.0f km de ida · %.1f días por trayecto" % [plan.km,plan.duration/Clock.DAY_SECONDS],16,TEXT)
 	_paragraph(content,"El tiempo avanza durante el trayecto. Al llegar, camina por el asentamiento, consulta sus habitantes y comercia con su almacén. Puedes volver cuando quieras; reserva alimento para el regreso.",15,TEXT)
 	_section(content,"Provisiones para la estancia")
 	_paragraph(content,"Consumo previsto: %d raciones al día para el grupo." % int(plan.daily_rations),14,TEXT)
@@ -2011,8 +2015,10 @@ func _foreign_journey():
 		_paragraph(content,"Faltan %.1f raciones. El grupo podría pasar hambre." % supply.shortfall,14,GOLD)
 	else:_paragraph(content,"Margen de provisiones: %d días completos." % int(supply.spare_days),14,TEXT)
 	if Districts.Visit.arrived(sim):
-		_paragraph(content,"Viaje de regreso: %.1f días del mundo. Reserva al menos %d raciones." % [float(v.duration)/Clock.DAY_SECONDS,int(supply.required)],15,GOLD if supply.shortfall>0 else TEXT)
-		_button(content,"Descansar junto a la hoguera",func():_notify(sim.rest_player());_close_dialog())
+		_paragraph(content,"Viaje de regreso: %.1f días del mundo." % (float(v.duration)/Clock.DAY_SECONDS),15,TEXT)
+		var rest_button=_button(content,"Descansar junto a la hoguera",func():_notify(sim.rest_player());_close_dialog())
+		rest_button.disabled=supply.food<1
+		if rest_button.disabled:rest_button.tooltip_text=Language.text("Necesitas una ración de la mochila para descansar.")
 		_button(content,"Emprender regreso",func():_notify(Districts.Visit.begin_return(sim));_close_dialog();paused=false;_sync_district(),true)
 	_button(content,"Continuar viaje" if not Districts.Visit.arrived(sim) else "Seguir caminando",func():_close_dialog();paused=false,true)
 
