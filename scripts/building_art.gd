@@ -3,6 +3,7 @@ extends RefCounted
 const Catalog=preload("res://scripts/history_catalog.gd")
 static var cache={}
 static var resolved={}
+static var herd_textures={}
 const BASE = {
 	"tent":preload("res://assets/buildings/tent.png"),
 	"camp":preload("res://assets/buildings/camp.png"),
@@ -16,7 +17,43 @@ const BASE = {
 	"road":preload("res://assets/buildings/road.png")
 }
 
+# Nine cached population variants, no per-animal nodes or frame allocations.
+# The same 3 by 2 footprint is used by construction and the map renderer.
+static func herd_texture(count: int) -> ImageTexture:
+	count=clampi(count,0,8)
+	if herd_textures.has(count):return herd_textures[count]
+	var im=Image.create(84,56,false,Image.FORMAT_RGBA8);im.fill(Color.TRANSPARENT)
+	im.fill_rect(Rect2i(1,2,82,52),Color("536849"))
+	im.fill_rect(Rect2i(5,7,74,43),Color("859160"))
+	for i in range(12):
+		var x=8+(i*19)%66;var y=10+(i*13)%34
+		im.fill_rect(Rect2i(x,y,3,2),Color("9ba36a"))
+	# Back and side fencing.
+	im.fill_rect(Rect2i(3,5,78,3),Color("75583b"))
+	im.fill_rect(Rect2i(4,9,3,41),Color("a98b58"))
+	im.fill_rect(Rect2i(77,9,3,41),Color("a98b58"))
+	for x in [4,23,42,61,77]:im.fill_rect(Rect2i(x,2,3,9),Color("d4b77a"))
+	for i in range(count):
+		var x=10+(i%4)*17;var y=13+int(i/4)*17
+		var hide=Color("a37c52") if i%2==0 else Color("c6aa81")
+		im.fill_rect(Rect2i(x,y+8,13,3),Color("5c6948"))
+		im.fill_rect(Rect2i(x+1,y+2,9,6),hide)
+		im.fill_rect(Rect2i(x+9,y,5,6),hide.lightened(0.1))
+		im.fill_rect(Rect2i(x+2,y+7,2,3),hide.darkened(0.35))
+		im.fill_rect(Rect2i(x+7,y+7,2,3),hide.darkened(0.35))
+		im.fill_rect(Rect2i(x+9,y-1,2,2),Color("e2d4b3"))
+		im.fill_rect(Rect2i(x+12,y-1,2,2),Color("e2d4b3"))
+		im.set_pixel(x+12,y+2,Color("3a342c"))
+	# Front rails paint over the pen floor, leaving a central gate.
+	for x in [4,23,42,61,77]:im.fill_rect(Rect2i(x,45,3,9),Color("d4b77a"))
+	im.fill_rect(Rect2i(4,48,35,3),Color("a98b58"))
+	im.fill_rect(Rect2i(45,48,35,3),Color("a98b58"))
+	im.fill_rect(Rect2i(39,46,6,6),Color("75583b"))
+	herd_textures[count]=ImageTexture.create_from_image(im)
+	return herd_textures[count]
+
 static func texture(kind: String, era: int,season: int=0) -> ImageTexture:
+	if kind=="livestock_pen":return herd_texture(0)
 	var period=Catalog.architecture(era)
 	var key=kind+str(period)+str(season if kind=="farm" else 0)
 	if cache.has(key):return cache[key]
@@ -101,10 +138,6 @@ static func texture(kind: String, era: int,season: int=0) -> ImageTexture:
 			box(im,13,35,21,4,"839081");box(im,19,39,10,5,"5b6c60");box(im,31,28,7,5,"d39a56");box(im,31,22,3,13,"554c3d")
 		"granary":
 			box(im,11,22,25,18,"ac9363");box(im,13,40,4,7,"635638");box(im,30,40,4,7,"635638");box(im,13,27,21,2,"715d3f");box(im,13,33,21,2,"715d3f");box(im,19,25,2,12,"e0c57a");box(im,24,25,2,12,"e0c57a")
-		"livestock_pen":
-			box(im,6,13,37,31,"00000000")
-			for x in [8,18,29,39]:box(im,x,27,2,18,"8e754f")
-			box(im,8,34,33,2,"b9a371");box(im,8,40,33,2,"b9a371");box(im,17,25,12,8,"dfd5b1");box(im,28,28,4,5,"8f7b5b");box(im,20,33,2,5,"6b644a");box(im,26,33,2,5,"6b644a")
 		"spaceport":
 			box(im,21,6,9,33,"cdd0bb");box(im,23,2,5,8,"dfe0ce");box(im,25,0,1,3,"e5d1a3")
 			box(im,23,16,5,6,"4d7e94");box(im,17,32,4,8,"aa6e5c");box(im,30,32,4,8,"aa6e5c");box(im,22,39,7,5,"c99354")
@@ -115,6 +148,7 @@ static func box(im: Image,x: int,y: int,w: int,h: int,color: String):
 	im.fill_rect(Rect2i(x,y,w,h).intersection(Rect2i(0,0,48,52)),Color(color))
 
 static func resolve(kind: String,era: int,season: int=0) -> Texture2D:
+	if kind=="livestock_pen":return herd_texture(0)
 	var key=kind+":"+str(Catalog.architecture(era))+":"+str(season if kind=="farm" else 0)
 	if resolved.has(key):return resolved[key]
 	var source=texture(kind,era,season) if kind in ["farm","woodcamp","quarry"] or Catalog.BUILDINGS.has(kind) or (era>=6 and kind in ["tent","store","barracks","watchtower"]) else BASE.get(kind)
@@ -134,7 +168,7 @@ static func resolve(kind: String,era: int,season: int=0) -> Texture2D:
 	resolved[key]=cropped;return cropped
 
 static func world_rect(kind: String,era: int,cell: Vector2) -> Rect2:
-	if kind=="farm":return Rect2((cell+Vector2(-1,-1))*28,Vector2(84,56))
+	if kind in ["farm","livestock_pen"]:return Rect2((cell+Vector2(-1,-1))*28,Vector2(84,56))
 	var tex=resolve(kind,era)
 	if tex==null:return Rect2()
 	var width=28.0 if kind in ["wall","gate"] else 76.0 if kind not in ["hearth","watchtower"] else 66.0

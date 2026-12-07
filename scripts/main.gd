@@ -861,7 +861,9 @@ func _building_card(id: int):
 	for entry in _buildings_catalog():
 		if entry[0]==b.kind:name_value=entry[1];description=entry[2];break
 	context_title.text=Civ.building_name(str(b.kind),int(sim.s.era)) if Civ.BUILDINGS.has(b.kind) else name_value
-	var image=TextureRect.new();image.texture=BuildingArt.resolve(str(b.kind),int(sim.s.era));image.custom_minimum_size=Vector2(140,122);image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;side.add_child(image)
+	var pen_count=0
+	if b.kind=="livestock_pen" and not Districts.outside(sim):pen_count=int(Craft.herd_distribution(sim,sim.s.buildings).get(int(b.id),0))
+	var image=TextureRect.new();image.texture=BuildingArt.herd_texture(pen_count) if b.kind=="livestock_pen" else BuildingArt.resolve(str(b.kind),int(sim.s.era));image.custom_minimum_size=Vector2(140,122);image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;side.add_child(image)
 	_paragraph(side,description,15,TEXT)
 	_label(side,"Obra terminada" if b.progress>=1.0 else "Construcción: %d%%" % int(b.progress*100),16,GOLD)
 	var bar=ProgressBar.new();bar.max_value=100;bar.value=float(b.progress)*100;bar.show_percentage=false;bar.custom_minimum_size.y=12;side.add_child(bar)
@@ -869,6 +871,7 @@ func _building_card(id: int):
 	if b.kind=="hearth" and int(b.house)==int(sim.s.house):_button(side,"Descansar",func():_notify(sim.rest_player());_refresh_side())
 	if Districts.outside(sim):_button(side,"Descansar en el campamento",func():_notify(sim.rest_player());_refresh_side())
 	if b.kind=="livestock_pen" and b.progress>=1 and not Districts.outside(sim):
+		_paragraph(side,"Este cercado: %d / %d animales" % [pen_count,Craft.HERD_PER_PEN],14,TEXT)
 		_herd_panel(int(b.house))
 	if b.kind=="farm" and b.progress>=1:
 		var bonus=sim.Land.bonuses(sim,b)
