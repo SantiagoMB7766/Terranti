@@ -131,7 +131,9 @@ func _ready():
 	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 	preferences.load_settings()
 	Language.use(str(preferences.values.language))
-	## La revisión de rendimiento no borra partidas, ni siquiera en el primer arranque.
+	# This policy is temporary, for alpha testing only.
+	smoke_mode=smoke_mode or "--smoke-ui" in OS.get_cmdline_user_args()
+	var fresh_start=smoke_mode or "--keep-saves" in OS.get_cmdline_user_args() or Save.reset_playtest()
 	
 	Engine.max_fps=30 if preferences.values.eco else 60
 	get_tree().root.content_scale_factor=1.13 if preferences.values.large_text else 1.0
@@ -165,6 +167,7 @@ func _ready():
 	toast_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM);toast_panel.offset_left=-300;toast_panel.offset_right=300;toast_panel.offset_top=-160;toast_panel.offset_bottom=-103
 	toast=Label.new();toast.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;toast.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;toast.add_theme_font_size_override("font_size",14);toast.add_theme_color_override("font_color",GOLD);toast.mouse_filter=Control.MOUSE_FILTER_IGNORE;toast_panel.add_child(toast);toast_panel.hide()
 	_main_menu()
+	if not fresh_start:_notify(Save.last_error)
 	if "--smoke-ui" in OS.get_cmdline_user_args():
 		smoke_mode=true;preferences.values.advanced=true
 		await get_tree().process_frame
@@ -299,7 +302,7 @@ func _main_menu():
 	var languages=_hbox(col,8);languages.alignment=BoxContainer.ALIGNMENT_CENTER
 	for entry in [["es","Español"],["en","English"]]:
 		var code=str(entry[0]);var button=_button(languages,entry[1],func():_language(code));button.custom_minimum_size=Vector2(100,34);button.disabled=code==Language.locale
-	var version=_label(col,"Alfa 0.21",11,Color("564d3c"));version.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	var version=_label(col,"Alfa 0.21 · Las partidas se borran al reiniciar" if not smoke_mode and "--keep-saves" not in OS.get_cmdline_user_args() else "Alfa 0.21",11,Color("564d3c"));version.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	_responsive_title()
 	Language.refresh(self)
 
