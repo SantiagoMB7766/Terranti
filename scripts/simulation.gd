@@ -2183,17 +2183,23 @@ func _refuge(a: Dictionary, threat: Dictionary, hearth: Vector2) -> Vector2:
 	var best=origin
 	var best_score=-INF
 	var candidates=[]
+	var origin_cell=Vector2i(origin.floor())
+	var danger_distance=minf(2.5,origin.distance_to(enemy)-0.2)
 	if origin.distance_to(hearth)<8:candidates.append(hearth)
 	for offset in [Vector2(-4,0),Vector2(4,0),Vector2(0,-4),Vector2(0,4),Vector2(-3,-3),Vector2(3,-3),Vector2(-3,3),Vector2(3,3)]:candidates.append((origin+offset).floor()+Vector2(0.5,0.5))
 	for candidate in candidates:
 		if not walkable(candidate):continue
-		var route=nav.get_id_path(Vector2i(origin.floor()),Vector2i(candidate.floor()))
+		# Route cost is non-negative: a candidate that cannot beat the
+		# current safe score even before that cost needs no A* search.
+		var optimistic_score=candidate.distance_to(enemy)*4-candidate.distance_to(hearth)*0.15
+		if optimistic_score<=best_score:continue
+		var route=nav.get_id_path(origin_cell,Vector2i(candidate.floor()))
 		if route.is_empty():continue
 		var safe=true
 		for point in route:
-			if (Vector2(point)+Vector2(0.5,0.5)).distance_to(enemy)<minf(2.5,origin.distance_to(enemy)-0.2):safe=false;break
+			if (Vector2(point)+Vector2(0.5,0.5)).distance_to(enemy)<danger_distance:safe=false;break
 		if not safe:continue
-		var score=candidate.distance_to(enemy)*4-candidate.distance_to(hearth)*0.15-route.size()*0.2
+		var score=optimistic_score-route.size()*0.2
 		if score>best_score:best_score=score;best=candidate
 	return best
 
