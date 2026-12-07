@@ -46,7 +46,11 @@ static func label(sim) -> String:
 		return str(name_value) if Visit.arrived(sim) else "%s · %.1f días restantes" % ["En viaje" if v.phase=="outbound" else "De regreso",float(v.remaining)/sim.Clock.DAY_SECONDS]
 	if not outside(sim):return "Poblado de origen"
 	var p=coordinates(current(sim))
-	return "Comarca %d, %d · %s" % [p.x,-p.y,sim.s.region.name]
+	var direction="norte" if p.y<0 else "sur" if p.y>0 else ""
+	if p.x!=0:
+		if p.y<0:direction="noreste" if p.x>0 else "noroeste"
+		else:direction+=("este" if p.x>0 else "oeste")
+	return "Comarca al "+direction+" · "+str(sim.s.region.name)
 
 static func terrain(sim) -> Array:
 	if Visit.active(sim):return Visit.layout(sim).terrain

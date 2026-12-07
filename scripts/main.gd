@@ -112,7 +112,7 @@ var creator_body: BoxContainer
 var creator_map_panel: PanelContainer
 var creator_right: PanelContainer
 var creator_form_scroll: ScrollContainer
-var last_save_text="Aún sin guardar"
+var last_save_text=""
 var focus_was_running=false
 var alert_kind=""
 var alert_button: Button
@@ -347,7 +347,10 @@ func _show_help():
 func _help_topic(index: int):
 	var topic=Guide.TOPICS[index];var content=_dialog(topic[0],600)
 	_paragraph(content,topic[0],24,GOLD,true);_paragraph(content,topic[1],17,TEXT)
-	if mode=="play":_button(content,"Abrir "+str(topic[2]),func():_close_dialog();_open_tab(str(topic[2])),true)
+	if str(topic[2])=="Ajustes":_button(content,"Configurar conversaciones",_settings,true)
+	elif mode=="play":
+		var open=_button(content,"Abrir "+str(topic[2]),func():_close_dialog();_open_tab(str(topic[2])),true)
+		open.disabled=not Journey.available(sim,str(topic[2]),bool(preferences.values.advanced))
 
 func _creator():
 	mode="creator";_clear()
@@ -500,7 +503,8 @@ func _confirm_slot_overwrite(seed_value: int):
 func _start_foundation(seed_value: int):
 	sim.create(clan_input.text,name_input.text,look,chosen.x,chosen.y,difficulty_input.selected,seed_value)
 	paused=false;month_clock=0;selected=0
-	_play();_save();_welcome()
+	sim.s.onboarding_seen=true
+	_play();_save(true)
 
 
 func _continue_slot(slot: int):
@@ -543,6 +547,7 @@ func _resource_chip(parent, key: String, title: String):
 
 func _play():
 	context_history.clear()
+	last_save_text=""
 	mode="play";game_over_shown=false;_clear();current_tab="Pueblo";selected=0;selected_building=0;paused=false;speed=1.0;month_clock=clampf(float(sim.s.get("month_progress",0)),0,19.99);ui_clock=0;save_clock=0;step_clock=0;autosave_dirty=true
 	walk_route.clear();pending_work="";pending_hunt=0;pending_tame=0;pending_exit=Vector2i.ZERO;selected_resource="";bottom_buttons.clear();resource_labels.clear()
 	world=WorldView.new();shell.add_child(world);world.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);world.attach(sim)
@@ -644,18 +649,18 @@ func _refresh_guide():
 			guide_text.text="Camina por el poblado con WASD o clic sobre suelo libre."
 			guide_action.text="Centrar personaje"
 		Sim.GUIDE_TALK:
-			guide_text.text="Selecciona a un habitante y habla con él."
+			guide_text.text="Selecciona un habitante, pulsa Escribir y saluda. No necesitas instalar IA."
 			guide_action.text="Ver habitantes"
 		Sim.GUIDE_WORK:
-			guide_text.text="Aporta recursos con tu propio trabajo."
+			guide_text.text="Recolecta comida: acércate al recurso y espera a terminar el trabajo."
 			guide_action.text="Ir a recolectar"
 		Sim.GUIDE_BUILD:
-			guide_text.text="Ordena tu primera obra (no un camino)." if sim.can_govern() else "Recupera el trono para ordenar una obra."
+			guide_text.text="Elige una vivienda y colócala en verde. Un constructor la terminará." if sim.can_govern() else "Recupera el trono para ordenar una obra."
 			guide_action.text="Construir" if sim.can_govern() else "Ver poblado"
 		_:
 			var next=Guide.next(sim)
 			guide_progress.text=next.title;guide_text.text=next.text
-			guide_action.text="Ver cómo avanzar"
+			guide_action.text="Abrir "+str(next.tab)
 
 func _guide_jump():
 	if Districts.outside(sim):_districts();return
@@ -664,7 +669,10 @@ func _guide_jump():
 		Sim.GUIDE_TALK:_open_tab("Habitantes")
 		Sim.GUIDE_WORK:_find_work("food")
 		Sim.GUIDE_BUILD:_open_tab("Construir" if sim.can_govern() else "Pueblo")
-		_:_show_help()
+		_:
+			var next=Guide.next(sim)
+			if Journey.available(sim,str(next.tab),bool(preferences.values.advanced)):_open_tab(str(next.tab))
+			else:_show_help()
 
 func _center_player():
 	world.follow=true
@@ -681,6 +689,7 @@ func _hide_context():
 
 func _open_tab(tab: String):
 	if not Journey.available(sim,tab,bool(preferences.values.advanced)):_notify("Primero completa los pasos de la guía. Esta opción aparecerá después.");return
+	Guide.mark(sim,tab)
 	if tab=="Comarcas":_districts();return
 	if tab=="Mundo":_planet();return
 	if tab=="Investigación":_research_tree();return
@@ -741,7 +750,12 @@ func _advance_walk(dt: float):
 		if not pending_work.is_empty():_notify(Manual.start(sim,pending_work))
 		var direction=pending_exit;var hunt=pending_hunt;var tame=pending_tame
 		_cancel_walk()
-		if direction!=Vector2i.ZERO:_notify(Districts.cross(sim,direction));_sync_district()
+		if direction!=Vector2i.ZERO:
+			var before=Districts.current(sim)
+			var message=Districts.cross(sim,direction)
+			if Districts.current(sim)==before:_notify(message)
+			elif not Districts.outside(sim):_notify("Has vuelto al poblado.")
+			_sync_district()
 		if hunt>0:_notify(Fauna.hunt(sim,hunt))
 		if tame>0:_notify(Fauna.tame(sim,tame))
 		_refresh_hud()
@@ -914,7 +928,7 @@ func _refresh_hud():
 	if is_instance_valid(save_status):
 		var action=sim.s.get("manual_action",{})
 		save_status.text=("%s · %d%%" % [Manual.TASKS[action.job],int(float(action.progress)/action.duration*100)]) if not action.is_empty() else last_save_text
-	if Districts.outside(sim) and is_instance_valid(save_status):save_status.text=Districts.label(sim)+" · %d raciones" % int(sim.s.districts.bag.food)
+	if Districts.outside(sim) and is_instance_valid(save_status):save_status.text="%d raciones · C: mochila" % int(sim.s.districts.bag.food)
 	if is_instance_valid(alert_button):_refresh_alert()
 	_refresh_guide()
 	council_button.text="Consejo !" if not sim.s.pending.is_empty() and sim.can_govern() else "Consejo"
@@ -1350,7 +1364,7 @@ func _save(quiet: bool=false) -> bool:
 	if sim.s.is_empty() or smoke_mode:return false
 	sim.s.month_progress=month_clock
 	if Save.save_state(sim,Save.autosave_path(save_slot) if quiet else Save.slot_path(save_slot)):
-		autosave_dirty=false;save_clock=0;last_save_text=("Autoguardado" if quiet else "Guardado")+" · "+Time.get_time_string_from_system().left(5)
+		autosave_dirty=false;save_clock=0;last_save_text="" if quiet else "Guardado · "+Time.get_time_string_from_system().left(5)
 		if not quiet:_notify("Partida %d guardada. Se conservan hasta dos copias anteriores." % save_slot)
 		return true
 	_notify(Save.last_error+" La partida sigue abierta.")
@@ -1649,15 +1663,6 @@ func _apply_history(replacement, slot: int, recovered: bool):
 		paused=true;_refresh_hud()
 		_notify("Copia anterior recuperada. La partida está en pausa para que puedas revisarla.")
 
-func _welcome():
-	if smoke_mode or bool(sim.s.get("onboarding_seen",true)):return
-	sim.s.onboarding_seen=true
-	var content=_dialog("Tu primera hoguera",590)
-	_paragraph(content,"Bienvenido al clan",28,GOLD)
-	_paragraph(content,"Empieza por caminar y conocer a tu gente. Después recoge algo de comida y construye una vivienda. La guía te acompañará paso a paso.",17,TEXT)
-	_paragraph(content,"Las demás opciones aparecerán cuando las necesites. Puedes pausar en cualquier momento.",14)
-	_button(content,"Empezar",func():pending_modal_pause=false;_close_dialog(),true)
-
 func _talk_nearby():
 	if paused or is_instance_valid(modal):return
 	if Districts.Visit.active(sim):
@@ -1868,9 +1873,10 @@ func _exit_to(direction: Vector2i):
 		var path=grid.get_id_path(origin,cell)
 		if (not path.is_empty() or cell==origin) and path.size()<distance:distance=path.size();best=Vector2(cell)+Vector2(0.5,0.5)
 	if best.x<0:_notify("No hay un sendero transitable hasta ese borde. Prueba otra salida.");return
-	if _walk_to(best):pending_exit=direction;_notify("Caminas hacia la salida. Cruzarás al llegar; moverte cancela el trayecto.")
+	if _walk_to(best):pending_exit=direction
 
 func _districts(preferred: Vector2i=Vector2i.ZERO):
+	Guide.mark(sim,"Comarcas")
 	Districts.ensure(sim)
 	if Districts.Visit.active(sim):_foreign_journey();return
 	var content=_dialog("Comarcas · mochila y caminos",640)
@@ -1917,6 +1923,7 @@ func _more_panel():
 	_button(side,"Centrar mi personaje · F",_center_player)
 
 func _planet(code: String=""):
+	Guide.mark(sim,"Mundo")
 	Planet.ensure(sim)
 	var content=_dialog("Mundo · caminos por descubrir",940)
 	_button(content,"Explorar a pie · comarcas del poblado",func():_districts(),true)
@@ -2368,6 +2375,7 @@ func _animal_card(id: int):
 		return
 
 func _research_tree():
+	Guide.mark(sim,"Investigación")
 	Research.ensure(sim)
 	var content=_dialog("Árbol de investigación",960)
 	_paragraph(content,"Elige el desarrollo del clan",25,GOLD,true)

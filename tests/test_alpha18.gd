@@ -34,6 +34,7 @@ func run():
 	check(sim.Caravan.invite(sim,int(a.id)).begins_with("Se une"),"A real adult can join the expedition")
 	a.x=63;a.y=22.5;sim.player().x=63.5;sim.player().y=22.5
 	check(sim.Districts.cross(sim,Vector2i(1,0)).begins_with("Llegas"),"A nearby invited companion crosses with the player")
+	check(sim.Districts.label(sim).begins_with("Comarca al este"),"Exterior label uses a geographical direction instead of raw coordinates")
 	check(sim.visible_agents().size()==2 and sim.Caravan.away(sim,int(a.id)),"The companion appears outside and stops working at home")
 	var invalid_party=copy(sim.s)
 	invalid_party.districts.party["0"+str(int(a.id))]=invalid_party.districts.party[str(int(a.id))]
