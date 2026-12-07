@@ -98,6 +98,15 @@ func run():
 			check(app.world.motion[int(app.sim.s.player)].facing=="up","Turning updates facing direction "+locale+str(dimensions))
 			app.sim.s.era=2;app.sim.Civ.ensure(app.sim);app.sim.generate_building("farm",23,27);app.world.attach(app.sim);app.world.camera=Vector2(22,26);await settle()
 			await capture("crop_beds_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			app.sim.player().x=23.5;app.sim.player().y=27.5;app.sim.player().energy=100.0;app.sim.player().work_period=-1
+			app._world_building(int(app.sim.s.buildings.back().id));await settle();app.Language.refresh(app)
+			var farm_button=button_with_source(app.side,"Trabajar este campo")
+			check(farm_button!=null and farm_button.text==("Work this field" if locale=="en" else "Trabajar este campo"),"Field card exposes translated manual farming")
+			if farm_button!=null:farm_button.pressed.emit()
+			check(app.sim.s.manual_action.get("job","")=="farm" and app.sim.Manual.tool(app.sim,app.sim.player())=="farm","Field button starts actual cultivation")
+			app.world.follow=false;app.world.camera=Vector2(23.5,27.5);await settle()
+			await capture("personal_farming_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			app.sim.Manual.cancel(app.sim);app._hide_context()
 			app.sim.player().x=30.5;app.sim.player().y=18.5;app.sim.player().work_period=-1;app.sim.Manual.start(app.sim,"fish");app.world.camera=Vector2(30,19);app.world.follow=false;await settle()
 			await capture("fishing_%s_%dx%d" % [locale,dimensions.x,dimensions.y]);app.sim.Manual.tick(app.sim,6)
 			app._settings();await settle();app.Language.refresh(app)
@@ -113,10 +122,33 @@ func run():
 			app.sim.create("Clan del Roble","Aren",app.look,-3.7,40.4,1,59173);app._play();app.paused=true
 			app.sim.s.planet.regions.PRT.known=true;app.sim.s.planet.regions.PRT.clans[0].status="peace"
 			var visit=app.sim.Districts.Visit
+			var prior_budget=app.sim.s.duplicate(true)
+			app._foreign_plan("PRT",0);await settle();app.Language.refresh(app)
+			var choices=true
+			for days in visit.STAY_OPTIONS:
+				var plan=visit.plan(app.sim,"PRT",0,days)
+				var source="%d días de estancia · %d raciones" % [days,int(plan.food)]
+				var choice=button_with_source(app.modal,source)
+				var expected=("%d days at destination · %d rations" if locale=="en" else "%d días de estancia · %d raciones") % [days,int(plan.food)]
+				if choice==null or choice.text!=expected:choices=false
+			check(choices and app.sim.s==prior_budget,"All three provision choices are translated and read-only")
+			check(app.modal.size.x<=dimensions.x and app.modal.size.y<=dimensions.y,"Expedition planner fits the viewport")
+			await capture("expedition_plan_%s_%dx%d" % [locale,dimensions.x,dimensions.y]);app._close_dialog()
 			var departed=visit.depart(app.sim,"PRT",0)
 			check(visit.active(app.sim),"Visual fixture starts a foreign visit "+departed)
 			if not visit.active(app.sim):continue
 			visit.tick(app.sim,float(visit.state(app.sim).remaining)+1)
+			var provision_stock=float(app.sim.s.districts.bag.food)
+			app.sim.s.districts.bag.food=0.0
+			var warning_snapshot=app.sim.s.duplicate(true)
+			app._foreign_journey();await settle();app.Language.refresh(app)
+			var supply=visit.supply_report(app.sim)
+			var warning=("Short by %.1f rations. The party may go hungry." if locale=="en" else "Faltan %.1f raciones. El grupo podría pasar hambre.") % supply.shortfall
+			check(warning in texts(app.modal) and app.sim.s==warning_snapshot,"Insufficient supplies show a translated warning without changing state")
+			var return_button=button_with_source(app.modal,"Emprender regreso")
+			check(return_button!=null and not return_button.disabled,"Low rations never disable returning home")
+			await capture("expedition_shortfall_%s_%dx%d" % [locale,dimensions.x,dimensions.y]);app._close_dialog()
+			app.sim.s.districts.bag.food=provision_stock
 			var resident=visit.layout(app.sim).residents[0]
 			var id=int(resident.person[0]);var point=visit.position(app.sim,resident)
 			app.sim.player().x=point.x;app.sim.player().y=point.y
