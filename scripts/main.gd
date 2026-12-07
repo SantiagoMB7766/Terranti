@@ -124,6 +124,7 @@ var game_over_shown=false
 var district_view_key=""
 var pending_exit=Vector2i.ZERO
 var pending_hunt=0
+var pending_tame=0
 var language_clock=0.0
 
 func _ready():
@@ -540,7 +541,7 @@ func _resource_chip(parent, key: String, title: String):
 func _play():
 	context_history.clear()
 	mode="play";game_over_shown=false;_clear();current_tab="Pueblo";selected=0;selected_building=0;paused=false;speed=1.0;month_clock=clampf(float(sim.s.get("month_progress",0)),0,19.99);ui_clock=0;save_clock=0;step_clock=0;autosave_dirty=true
-	walk_route.clear();pending_work="";selected_resource="";bottom_buttons.clear();resource_labels.clear()
+	walk_route.clear();pending_work="";pending_hunt=0;pending_tame=0;pending_exit=Vector2i.ZERO;selected_resource="";bottom_buttons.clear();resource_labels.clear()
 	world=WorldView.new();shell.add_child(world);world.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);world.attach(sim)
 	world.agent_selected.connect(_world_person)
 	world.foreign_selected.connect(_foreign_resident)
@@ -712,7 +713,7 @@ func _walk_to(point: Vector2) -> bool:
 		_notify("Ese terreno no es transitable. Pulsa en un camino cercano.");return false
 	var route=sim.player_nav().get_id_path(start_cell,dest)
 	if route.is_empty() and start_cell!=dest:_notify("No hay un camino hasta ese lugar.");return false
-	walk_route.clear();pending_work="";pending_exit=Vector2i.ZERO;pending_hunt=0;walk_actor=int(p.id)
+	walk_route.clear();pending_work="";pending_exit=Vector2i.ZERO;pending_hunt=0;pending_tame=0;walk_actor=int(p.id)
 	for cell in route:
 		walk_route.append(Vector2(cell)+Vector2(0.5,0.5))
 	if walk_route.is_empty():walk_route.append(Vector2(dest)+Vector2(0.5,0.5))
@@ -721,7 +722,7 @@ func _walk_to(point: Vector2) -> bool:
 	return true
 
 func _cancel_walk():
-	walk_route.clear();pending_work="";pending_exit=Vector2i.ZERO;pending_hunt=0
+	walk_route.clear();pending_work="";pending_exit=Vector2i.ZERO;pending_hunt=0;pending_tame=0
 	if is_instance_valid(world):world.move_marker=Vector2(-1,-1)
 
 func _advance_walk(dt: float):
@@ -735,10 +736,11 @@ func _advance_walk(dt: float):
 	if step.distance_to(walk_route[0])<0.02:walk_route.pop_front()
 	if walk_route.is_empty():
 		if not pending_work.is_empty():_notify(Manual.start(sim,pending_work))
-		var direction=pending_exit;var hunt=pending_hunt
+		var direction=pending_exit;var hunt=pending_hunt;var tame=pending_tame
 		_cancel_walk()
 		if direction!=Vector2i.ZERO:_notify(Districts.cross(sim,direction));_sync_district()
 		if hunt>0:_notify(Fauna.hunt(sim,hunt))
+		if tame>0:_notify(Fauna.tame(sim,tame))
 		_refresh_hud()
 
 func _world_resource(job: String, point: Vector2):
@@ -2332,6 +2334,17 @@ func _animal_card(id: int):
 			_close_dialog()
 			if _walk_to(Vector2(animal.x,animal.y)):pending_hunt=id
 		_button(content,"Acercarse y cazar",hunt,true)
+		if animal.species in Fauna.DOMESTICABLE and not Districts.outside(sim):
+			_paragraph(content,"Domesticación: 3 de grano, 20 de energía y un turno de trabajo. El animal pasa al rebaño.",14,TEXT)
+			var error=Fauna.tame_error(sim,id,false)
+			var tame_button=_button(content,"Acercarse y domesticar",func():
+				_close_dialog()
+				if Fauna.tame_error(sim,id).is_empty():_notify(Fauna.tame(sim,id));_refresh_hud();return
+				var access=_resource_access(Vector2(animal.x,animal.y))
+				if access.x<0:_notify("No hay un acceso seguro a ese recurso.");return
+				if _walk_to(access):pending_tame=id)
+			tame_button.disabled=not error.is_empty()
+			if tame_button.disabled:_paragraph(content,error,13,MUTED)
 		_button(content,"Dejarlo en paz",_close_dialog)
 		return
 
