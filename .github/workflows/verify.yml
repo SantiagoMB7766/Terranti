@@ -1,0 +1,66 @@
+name: Terranti verification
+on:
+  pull_request:
+    branches: [develop, main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  workflow_dispatch:
+    inputs:
+      long_checks:
+        description: Run extended simulation and calendar tests
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: terranti-verify-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Static checks
+        run: python3 tools/verify.py --static-only
+      - name: Fetch and verify Godot 4.7.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=4.7.2-stable
+          asset="Godot_v${version}_linux.x86_64.zip"
+          # Pin the official release asset digest so every run verifies
+          # exactly the same bytes without querying the rate-limited API.
+          # Source: https://api.github.com/repos/godotengine/godot-builds/releases/tags/4.7.2-stable
+          digest="cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4"
+          work="$(mktemp -d "$RUNNER_TEMP/godot.XXXXXX")"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --retry-all-errors --retry-delay 2 --max-time 180 --retry-max-time 240 \
+            "https://github.com/godotengine/godot-builds/releases/download/$version/$asset" \
+            -o "$work/$asset"
+          printf '%s  %s\n' "$digest" "$work/$asset" | sha256sum --check
+          unzip -q "$work/$asset" -d "$work"
+          engine="$work/Godot_v${version}_linux.x86_64"
+          chmod +x "$engine"
+          actual_version="$("$engine" --version)"
+          printf '%s\n' "$actual_version"
+          [[ "$actual_version" == 4.7.2.stable.official.* ]]
+          echo "GODOT_BIN=$engine" >> "$GITHUB_ENV"
+      - name: Runtime and visual checks
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          LONG_CHECKS: ${{ inputs.long_checks == true || contains(github.event.pull_request.labels.*.name, 'long-checks') }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$LONG_CHECKS" == "true" ]]; then args+=(--long); fi
+          xvfb-run -a -s "-screen 0 1600x1400x24" python3 tools/verify.py --godot "$GODOT_BIN" --visual "${args[@]}"
+      - name: Retain diagnostics briefly
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: terranti-diagnostics
+          path: build/diagnostico/
+          retention-days: 1
+          if-no-files-found: ignore
