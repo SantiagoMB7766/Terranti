@@ -41,8 +41,8 @@ Sustituye `godot` por `godot4` o la ruta del ejecutable si corresponde. No se in
 ```bash
 cd "/mnt/c/Users/TU_USUARIO/Documents/GitHub/Terranti"
 GODOT="/mnt/c/ruta/a/Godot_v4.7.2-stable_win64.exe"
-git switch develop &&
-git pull --ff-only origin develop &&
+git switch main &&
+git pull --ff-only origin main &&
 "$GODOT" --path "$(wslpath -w "$PWD")" --editor
 ```
 
