@@ -48,7 +48,7 @@ def visual_captures_valid(folder):
     screens=("simple_title","simple_village","simple_character","simple_resident",
              "regional_zoom","crop_beds","fishing","simple_settings",
              "foreign_resident","foreign_chat","foreign_economy",
-             "personal_farming","expedition_plan","expedition_shortfall","livestock_pen","hearth_depth","early_settlement_detail","native_chat")
+             "personal_farming","expedition_plan","expedition_shortfall","livestock_pen","hearth_depth","early_settlement_detail","native_chat","minimal_pause","minimal_more","minimal_ai_settings")
     for screen in screens:
         for locale in ("es","en"):
             for size in ("1360x850","720x1280","1280x720"):

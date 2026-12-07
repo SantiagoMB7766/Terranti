@@ -1209,6 +1209,12 @@
   "No hay animales accesibles desde aquí.": "No animals are reachable from here.",
   "No puedes cazar ahora.": "You cannot hunt right now.",
   "Termina el trabajo actual antes de cazar.": "Finish your current work before hunting.",
+  "Tu historia": "Your story",
+  "Juego": "Game",
+  "Pantalla y rendimiento": "Display and performance",
+  "Controles y partida": "Controls and gameplay",
+  "Habitantes y oficios": "Residents and jobs",
+  "Ayuda": "Help",
   "Modelo en pausa temporal; puedes volver a probarlo aquí.": "Model temporarily paused; you can test it again here.",
   "IA integrada · Ollama en pausa temporal": "Built-in AI · Ollama temporarily paused"
 }
