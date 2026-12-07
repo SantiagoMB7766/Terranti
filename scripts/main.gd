@@ -1277,7 +1277,7 @@ func _neighbors_panel():
 			_button(side,"Enviar provisiones · 10 alimentos",func():_notify(sim.diplomatic_gift(target));_refresh_side())
 			_button(side,"Declarar guerra · 15 alimentos",func():_war_confirmation(target))
 
-func _dialog(title: String, width: int = 540) -> VBoxContainer:
+func _dialog(title: String, width: int = 540,height: int=560) -> VBoxContainer:
 	if is_instance_valid(modal):
 		modal.hide();modal_history.append(modal)
 		if modal_history.size()>8:modal_history.pop_front().queue_free()
@@ -1286,7 +1286,7 @@ func _dialog(title: String, width: int = 540) -> VBoxContainer:
 	if mode=="play" and is_instance_valid(world):world.set_background_idle(true)
 	modal=Window.new();modal.title=title
 	var available=Vector2i(get_viewport_rect().size)-Vector2i(24,24)
-	modal.size=Vector2i(mini(width,available.x),mini(560,available.y));modal.min_size=Vector2i(mini(380,available.x),mini(260,available.y));modal.transient=true;modal.exclusive=true
+	modal.size=Vector2i(mini(width,available.x),mini(height,available.y));modal.min_size=Vector2i(mini(380,available.x),mini(260,available.y));modal.transient=true;modal.exclusive=true
 	modal.wrap_controls=false
 	add_child(modal)
 	var margin=MarginContainer.new();margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1349,7 +1349,7 @@ func _war_confirmation(house: int):
 
 
 func _menu():
-	var content=_dialog("Partida",500)
+	var content=_dialog("Partida",500,650)
 	_label(content,"Partida en pausa",26,TEXT,true)
 	_paragraph(content,sim.s.clan+" · "+Sim.ERAS[int(sim.s.era)],14,MUTED)
 	_button(content,"Volver al juego",_close_dialog,true)
@@ -1544,7 +1544,8 @@ func _toggle_fullscreen():
 	if DisplayServer.get_name()!="headless":DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if enabled else DisplayServer.WINDOW_MODE_WINDOWED)
 
 func _settings():
-	var content=_dialog("Ajustes",560)
+	var content=_dialog("Ajustes",560,650)
+	_button(content,"Configurar conversaciones",_ai_settings,true)
 	_section(content,"Idioma")
 	var languages=_hbox(content,8)
 	for entry in [["es","Español"],["en","English"]]:
@@ -1563,12 +1564,10 @@ func _settings():
 		content.add_child(check)
 	_button(content,"Alternar pantalla completa · F11",_toggle_fullscreen)
 	_paragraph(content,"En pantalla táctil: toca para seleccionar o caminar; arrastra para mover el mapa y separa dos dedos para ampliar. Con mando: palanca izquierda para caminar, X para hablar y Start para abrir el menú.",14)
-	_section(content,"Conversaciones")
-	_button(content,"Configurar conversaciones",_ai_settings,true)
 	_button(content,"Listo",_close_dialog)
 
 func _ai_settings():
-	var content=_dialog("Conversaciones",560)
+	var content=_dialog("Conversaciones",560,650)
 	_paragraph(content,"La IA integrada responde sin descargas ni esperas de red. Ollama es opcional, para lenguaje más libre.",14)
 	var external=CheckButton.new();external.text="Usar Ollama (opcional)";external.button_pressed=bool(preferences.values.local_external);content.add_child(external)
 	external.toggled.connect(func(enabled):preferences.set_value("local_external",enabled))
@@ -1879,13 +1878,7 @@ func _exit_to(direction: Vector2i):
 	if paused:_notify("Reanuda el juego para emprender el camino.");return
 	var error=Districts.departure_error(sim)
 	if not error.is_empty():_notify(error);return
-	var p=sim.player();var best=Vector2(-1,-1);var distance=INF
-	var grid=sim.player_nav();var origin=Vector2i(Vector2(p.x,p.y).floor())
-	for n in range(44 if direction.x!=0 else 64):
-		var cell=Vector2i(0 if direction.x<0 else 63,n) if direction.x!=0 else Vector2i(n,0 if direction.y<0 else 43)
-		if not sim.player_walkable(Vector2(cell)):continue
-		var path=grid.get_id_path(origin,cell)
-		if (not path.is_empty() or cell==origin) and path.size()<distance:distance=path.size();best=Vector2(cell)+Vector2(0.5,0.5)
+	var best=Manual.border_target(sim,direction)
 	if best.x<0:_notify("No hay un sendero transitable hasta ese borde. Prueba otra salida.");return
 	if _walk_to(best):pending_exit=direction
 
@@ -1927,9 +1920,11 @@ func _districts(preferred: Vector2i=Vector2i.ZERO):
 
 func _more_panel():
 	var advanced=bool(preferences.values.advanced)
-	_section(side,"Exploración")
-	if Journey.available(sim,"Mundo",advanced):_button(side,"Explorar",_planet,true)
-	if Journey.available(sim,"Comarcas",advanced):_button(side,"Mochila y caminos",_districts)
+	var can_world=Journey.available(sim,"Mundo",advanced)
+	var can_districts=Journey.available(sim,"Comarcas",advanced)
+	if can_world or can_districts:_section(side,"Exploración")
+	if can_world:_button(side,"Explorar",_planet,true)
+	if can_districts:_button(side,"Mochila y caminos",_districts)
 	_section(side,"Tu comunidad")
 	for entry in [["Habitantes","Habitantes y oficios"],["Economía","Economía"],["Familia","Familia"],["Taller","Taller"],["Civilización","Desarrollo histórico"],["Investigación","Investigación"],["Vecinos","Vecinos"],["Ejército","Guardia y campañas"],["Servicios","Cuidados y justicia"],["Historia","Crónica del linaje"]]:
 		var tab=str(entry[0])
