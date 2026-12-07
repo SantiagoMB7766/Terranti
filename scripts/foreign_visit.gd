@@ -149,6 +149,7 @@ static func interaction_error(sim,id: int) -> String:
 	return ""
 
 const BARTER_LOT=3
+const MAX_BARTER_LOTS=5
 
 # Scarce goods cost more; a population-sized buffer prevents extreme prices
 # in small or nearly depleted settlements. Price the lot against the remaining
@@ -157,30 +158,37 @@ static func barter_price(population: float,available: float,received: float) -> 
 	var buffer=maxf(1.0,population)
 	return clampi(ceili(float(BARTER_LOT)*(received+buffer)/maxf(1.0,available+buffer-BARTER_LOT)),2,6)
 
-static func barter_quote(sim,id: int,buy: String) -> Dictionary:
+# Simulate each lot at its marginal price, with no writes before confirmation.
+# A bulk transaction has the same price and feasibility as consecutive lots.
+static func barter_quote(sim,id: int,buy: String,lots: int=1) -> Dictionary:
 	var error=interaction_error(sim,id)
 	if not error.is_empty():return {"error":error}
-	if buy not in ["food","wood"]:return {"error":"Intercambio desconocido."}
+	if buy not in ["food","wood"] or lots<1 or lots>MAX_BARTER_LOTS:return {"error":"Intercambio desconocido."}
 	var sell="wood" if buy=="food" else "food"
 	var clan=host(sim);var bag=sim.s.districts.bag
 	var available=float(clan.food) if buy=="food" else sim.Planet.timber_stock(clan)
 	var received=float(clan.food) if sell=="food" else sim.Planet.timber_stock(clan)
-	var cost=barter_price(float(clan.population),available,received)
-	if float(bag[sell])<cost or available<BARTER_LOT or received+cost>1000.0:
-		error="No hay existencias suficientes para este intercambio."
-	elif sim.Districts.bag_size(sim)+BARTER_LOT-cost>sim.Caravan.capacity(sim.s.districts)+0.00001:
-		error="No queda espacio para este intercambio en la mochila."
-	return {"error":error,"sell":sell,"cost":cost,"available":available,"received":received}
+	var cost=0
+	var cargo=sim.Districts.bag_size(sim)
+	var capacity=sim.Caravan.capacity(sim.s.districts)
+	for i in range(lots):
+		var marginal=barter_price(float(clan.population),available-i*BARTER_LOT,received+cost)
+		cost+=marginal
+		if float(bag[sell])<cost or available<(i+1)*BARTER_LOT or received+cost>1000.0:
+			error="No hay existencias suficientes para este intercambio."
+		elif cargo+(i+1)*BARTER_LOT-cost>capacity+0.00001 and error.is_empty():
+			error="No queda espacio para este intercambio en la mochila."
+	return {"error":error,"sell":sell,"cost":cost,"quantity":lots*BARTER_LOT,"available":available,"received":received}
 
-static func trade(sim,id: int,buy: String,expected_cost: int=-1) -> String:
+static func trade(sim,id: int,buy: String,expected_cost: int=-1,lots: int=1) -> String:
 	# Revalidate the resident, location, stock, price and capacity at confirmation.
-	var quote=barter_quote(sim,id,buy)
+	var quote=barter_quote(sim,id,buy,lots)
 	if not quote.error.is_empty():return quote.error
 	if expected_cost!=-1 and expected_cost!=int(quote.cost):return "El precio ha cambiado. Consulta la nueva oferta."
 	var clan=host(sim);var bag=sim.s.districts.bag
-	bag[quote.sell]-=quote.cost;bag[buy]+=BARTER_LOT
-	clan[buy]=quote.available-BARTER_LOT;clan[quote.sell]=quote.received+quote.cost
-	return "Intercambio realizado: entregas %d unidades y recibes %d." % [quote.cost,BARTER_LOT]
+	bag[quote.sell]-=quote.cost;bag[buy]+=quote.quantity
+	clan[buy]=quote.available-quote.quantity;clan[quote.sell]=quote.received+quote.cost
+	return "Intercambio realizado: entregas %d unidades y recibes %d." % [quote.cost,quote.quantity]
 
 static func rest(sim) -> String:
 	if not arrived(sim):return "Debes llegar al asentamiento antes de descansar."
