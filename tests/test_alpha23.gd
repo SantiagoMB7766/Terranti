@@ -39,6 +39,19 @@ func run():
 	var family_clan={"population":5,"settlement":household}
 	Settlement.reconcile_population(family_clan,17,"fixture",0)
 	check(household.parents.has("5") and Settlement.valid(household,5,0),"Newborn receives a living parent when eligible")
+	var newborn=Settlement.family(household,5)
+	check(household.second_parents.get("5",0)==1 and newborn.parent=="Nora" and newborn.second_parent=="Ari" and newborn.second_parent_present,"Newborn records both eligible established partners")
+	check("Milo" in newborn.siblings and "Lía" in newborn.siblings and newborn.siblings.size()==2,"Sibling links include both parental lines without duplicates")
+	check(Settlement.family(household,1).children.has(household.people.back()[2]),"Second parent sees the same newborn among their children")
+	var second_corrupt=household.duplicate(true);second_corrupt.second_parents["5"]=second_corrupt.parents["5"]
+	check(not Settlement.valid(second_corrupt,5,0),"Duplicate parent identity rejected")
+	second_corrupt=household.duplicate(true);second_corrupt.second_parents["5"]=999
+	check(not Settlement.valid(second_corrupt,5,0),"Unknown second parent rejected")
+	second_corrupt=household.duplicate(true);second_corrupt.parents.erase("5")
+	check(not Settlement.valid(second_corrupt,5,0),"Secondary link without first parent rejected")
+	var half_siblings={"next_id":5,"people":[[1,-50*360,"Ari"],[2,-51*360,"Nora"],[3,-24*360,"Lía"],[4,-20*360,"Milo"]],"parents":{"3":1,"4":2},"second_parents":{"4":1}}
+	Settlement.ensure_partners(half_siblings,0)
+	check(not half_siblings.partners.has("3") and not half_siblings.partners.has("4") and Settlement.valid(half_siblings,4,0),"Half siblings sharing a secondary parent cannot form a pair")
 	var pairs=household.partners.duplicate(true)
 	var links=household.parents.duplicate(true)
 	Settlement.reconcile_population(family_clan,17,"fixture",0)
@@ -66,6 +79,11 @@ func run():
 	var retained=Settlement.family(household,2)
 	check(Settlement.valid(household,4,0) and retained.parent=="Ari" and not retained.parent_present,"Departed parent retains a compact known identity")
 	check(household.partners.is_empty(),"Departure removes both sides of the partnership")
+	var after_departure=Settlement.family(household,5)
+	check(after_departure.second_parent=="Ari" and not after_departure.second_parent_present and after_departure.parent_present,"Departed secondary parent remains recorded independently")
+	var old_links=household.duplicate(true);old_links.erase("second_parents")
+	# Archive still referenced by Lía; old single-parent saves are valid.
+	check(Settlement.valid(old_links,4,0),"Older single-parent records remain valid without inventing links")
 	var historical=copy(household)
 	Settlement.restore_types(historical,0)
 	check(historical==household and Settlement.valid(historical,4,0),"Archived identities survive JSON round trip")
