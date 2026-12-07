@@ -206,22 +206,22 @@ static func mission_pending(sim,target: String,kind: String,clan: int=0) -> bool
 static func envoy_bonus(person: Dictionary) -> float:
 	return clampf(8.0+float(person.skills[3])*1.2,8.0,32.0)
 
-static func dispatch(sim,target: String,kind: String="explore",clan: int=0) -> String:
-	ensure(sim)
-	if not sim.can_govern():return "Solo el gobierno puede organizar expediciones."
-	if sim.s.planet.missions.size()>=3:return "Ya hay tres expediciones en marcha."
-	if not sim.s.planet.regions.has(target) or clan<0 or clan>2:return "Destino desconocido."
-	if kind not in MISSION_NAMES:return "Expedición desconocida."
-	if target==sim.s.planet.origin:return "Selecciona un territorio extranjero."
-	if mission_pending(sim,target,kind,clan):return "Ya hay una expedición de ese tipo hacia ese destino."
+# Shared read-only preflight for the confirmation dialog and dispatch.
+static func mission_plan(sim,target: String,kind: String="explore",clan: int=0) -> Dictionary:
+	if not sim.can_govern():return {"error":"Solo el gobierno puede organizar expediciones."}
+	if sim.s.planet.missions.size()>=3:return {"error":"Ya hay tres expediciones en marcha."}
+	if not sim.s.planet.regions.has(target) or clan<0 or clan>2:return {"error":"Destino desconocido."}
+	if kind not in MISSION_NAMES:return {"error":"Expedición desconocida."}
+	if target==sim.s.planet.origin:return {"error":"Selecciona un territorio extranjero."}
+	if mission_pending(sim,target,kind,clan):return {"error":"Ya hay una expedición de ese tipo hacia ese destino."}
 	var journey=route(sim,target)
-	if journey.is_empty():return "No hay una ruta conocida desde el poblado hasta ese destino."
-	if kind=="explore" and sim.s.planet.regions[target].known:return "Ese territorio ya está descubierto."
-	if kind=="campaign" and (not sim.s.planet.regions[target].known or target==sim.s.planet.origin):return "Selecciona un clan extranjero descubierto. Las guerras del poblado se dirigen desde Ejército."
+	if journey.is_empty():return {"error":"No hay una ruta conocida desde el poblado hasta ese destino."}
+	if kind=="explore" and sim.s.planet.regions[target].known:return {"error":"Ese territorio ya está descubierto."}
+	if kind=="campaign" and (not sim.s.planet.regions[target].known or target==sim.s.planet.origin):return {"error":"Selecciona un clan extranjero descubierto. Las guerras del poblado se dirigen desde Ejército."}
 	if kind=="envoy":
-		if not sim.s.planet.regions[target].known:return "Descubre primero ese clan."
+		if not sim.s.planet.regions[target].known:return {"error":"Descubre primero ese clan."}
 		var host=sim.s.planet.regions[target].clans[clan]
-		if host.owner=="player" or host.status=="war" or host.attitude>=100:return "No se puede enviar una delegación a ese clan ahora."
+		if host.owner=="player" or host.status=="war" or host.attitude>=100:return {"error":"No se puede enviar una delegación a ese clan ahora."}
 	var people=[]
 	var candidates=[]
 	for a in sim.s.agents:
@@ -232,11 +232,45 @@ static func dispatch(sim,target: String,kind: String="explore",clan: int=0) -> S
 	if kind=="envoy" and not candidates.is_empty():
 		candidates.sort_custom(func(a,b):return float(a.skills[3])>float(b.skills[3]))
 		people.append(int(candidates[0].id))
-	if people.size()<(3 if kind=="campaign" else 1):return "Necesitas tres guardianes disponibles." if kind=="campaign" else "Necesitas un adulto disponible fuera de la guardia."
-	if kind=="campaign" and sim.s.planet.regions[target].clans[clan].owner=="player":return "Ese territorio ya reconoce tu gobierno."
+	if people.size()<(3 if kind=="campaign" else 1):return {"error":"Necesitas tres guardianes disponibles." if kind=="campaign" else "Necesitas un adulto disponible fuera de la guardia."}
+	if kind=="campaign" and sim.s.planet.regions[target].clans[clan].owner=="player":return {"error":"Ese territorio ya reconoce tu gobierno."}
 	var travel_time=duration_for_route(sim,journey)
 	var cost=cost_for_duration(travel_time,kind)
-	if sim.s.resources.food<cost or sim.s.resources.wood<5:return "La expedición necesita %d alimentos y 5 maderas." % cost
+	if sim.s.resources.food<cost or sim.s.resources.wood<5:return {"error":"La expedición necesita %d alimentos y 5 maderas." % cost}
+	return {"error":"","people":people,"duration":travel_time,"cost":cost,"km":journey.km}
+
+static func campaign_strength(sim,people: Array) -> float:
+	var strength=0.0
+	for id in people:
+		var a=sim.person(int(id))
+		if not a.is_empty() and a.health>0:strength+=(5+a.skills[2]*2+int(a.equipment)*4)*sim.Civ.military(sim,int(a.house))
+	return strength
+
+static func campaign_defense(enemy: Dictionary) -> float:
+	return float(enemy.population)*0.45*(1+float(enemy.era)*0.1+float(enemy.fort)*0.3)
+
+# Exact continuous uniform model for the existing combat multiplier.
+# The displayed estimate assumes strengths and defences do not change.
+static func campaign_probability(strength: float,defense: float) -> float:
+	if not is_finite(strength) or not is_finite(defense) or strength<=0 or defense<0:return 0.0
+	return clampf((1.25-defense/strength)/0.45,0.0,1.0)
+
+static func campaign_forecast(sim,target: String,clan: int) -> Dictionary:
+	var plan=mission_plan(sim,target,"campaign",clan)
+	if not plan.error.is_empty():return plan
+	var enemy=sim.s.planet.regions[target].clans[clan]
+	plan.strength=campaign_strength(sim,plan.people)
+	plan.defense=campaign_defense(enemy)
+	plan.probability=campaign_probability(plan.strength,plan.defense)
+	return plan
+
+static func dispatch(sim,target: String,kind: String="explore",clan: int=0,expected_people: Array=[],expected_cost: int=-1) -> String:
+	ensure(sim)
+	var plan=mission_plan(sim,target,kind,clan)
+	if not plan.error.is_empty():return plan.error
+	var people=plan.people;var travel_time=plan.duration;var cost=plan.cost
+	if (not expected_people.is_empty() and expected_people!=people) or (expected_cost>=0 and expected_cost!=cost):
+		return "El plan de expedición ha cambiado. Revisa antes de confirmar."
 	sim.s.resources.food-=cost;sim.s.resources.wood-=5
 	if kind=="campaign":
 		var enemy=sim.s.planet.regions[target].clans[clan]
@@ -274,11 +308,9 @@ static func tick(sim,dt: float):
 				sim.remember(diplomat,"Regresó de una delegación ante "+host.name+".",5)
 				record(sim,"%s regresa de %s. La relación mejora %.1f puntos." % [diplomat.name,host.name,gain])
 		else:
-			var enemy=target.clans[int(m.clan)];var strength=0.0
-			for id in m.people:
-				var a=sim.person(int(id))
-				if not a.is_empty() and a.health>0:strength+=(5+a.skills[2]*2+int(a.equipment)*4)*sim.Civ.military(sim,int(a.house))
-			var defense=float(enemy.population)*0.45*(1+float(enemy.era)*0.1+float(enemy.fort)*0.3)
+			var enemy=target.clans[int(m.clan)]
+			var strength=campaign_strength(sim,m.people)
+			var defense=campaign_defense(enemy)
 			if enemy.owner=="player":
 				record(sim,"La campaña regresa: el territorio ya reconoce tu gobierno.")
 			elif strength*sim.rng.randf_range(0.8,1.25)>defense:

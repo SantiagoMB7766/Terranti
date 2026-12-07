@@ -102,8 +102,26 @@ func run():
  for a in load.s.agents:
   if a.house==1 and a.age>=16 and a.id!=load.s.player:a.role="Guardián";a.skills[2]=20;a.equipment=2
  load.s.resources.food=300;load.s.resources.wood=200
- result=Planet.dispatch(load,"PRT","campaign",1)
- check(result.begins_with("La expedición") and victim.status=="war","A foreign campaign deploys real soldiers and declares the conflict")
+ var before_campaign=load.s.duplicate(true);var before_random=load.rng.state
+ var report=Planet.campaign_forecast(load,"PRT",1)
+ check(report.error.is_empty() and report.people.size()==3 and report.cost==Planet.mission_cost(load,"PRT","campaign"),"Campaign forecast names the same three troops and actual cost")
+ check(load.s==before_campaign and load.rng.state==before_random,"Inspecting a campaign changes no state or RNG")
+ check(report.probability==1.0 and report.strength>report.defense,"Superior force has a certain victory in the unchanged continuous model")
+ check(is_equal_approx(Planet.campaign_probability(100,102.5),0.5) and Planet.campaign_probability(100,125)==0 and is_equal_approx(Planet.campaign_probability(100,80),1.0) and Planet.campaign_probability(0,0)==0,"Uniform victory probability respects midpoint and endpoints")
+ var valid_probability=true
+ for power in [0.1,1.0,50.0,100.0]:
+  var prior=1.0
+  for ratio in range(151):
+   var probability=Planet.campaign_probability(power,power*ratio/100.0)
+   if probability<0 or probability>1 or probability>prior+0.00000001:valid_probability=false
+   prior=probability
+ check(valid_probability,"Victory probability remains bounded and monotonically decreasing with defence")
+ var stale_message=Planet.dispatch(load,"PRT","campaign",1,report.people,report.cost+1)
+ check(stale_message=="El plan de expedición ha cambiado. Revisa antes de confirmar." and load.s==before_campaign,"Stale confirmed cost does not charge or send troops")
+ stale_message=Planet.dispatch(load,"PRT","campaign",1,report.people.slice(0,2),report.cost)
+ check(stale_message=="El plan de expedición ha cambiado. Revisa antes de confirmar." and load.s==before_campaign,"Stale troop selection does not charge or send replacements")
+ result=Planet.dispatch(load,"PRT","campaign",1,report.people,report.cost)
+ check(result.begins_with("La expedición") and victim.status=="war" and load.s.planet.missions[0].people==report.people,"A foreign campaign deploys exactly the previewed soldiers and declares the conflict")
  Planet.tick(load,float(load.s.planet.missions[0].remaining)+1)
  check(victim.owner=="player","A stronger returning campaign can control a foreign territory")
  var money=float(load.s.resources.food);Planet.dispatch(load,"PRT","campaign",1)
