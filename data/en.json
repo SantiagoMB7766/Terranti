@@ -1214,5 +1214,7 @@
   "Pantalla y rendimiento": "Display and performance",
   "Controles y partida": "Controls and gameplay",
   "Habitantes y oficios": "Residents and jobs",
-  "Ayuda": "Help"
+  "Ayuda": "Help",
+  "Modelo en pausa temporal; puedes volver a probarlo aquí.": "Model temporarily paused; you can test it again here.",
+  "IA integrada · Ollama en pausa temporal": "Built-in AI · Ollama temporarily paused"
 }

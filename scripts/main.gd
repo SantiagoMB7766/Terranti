@@ -1573,13 +1573,17 @@ func _ai_settings():
 	external.toggled.connect(func(enabled):preferences.set_value("local_external",enabled))
 	_paragraph(content,"Si Ollama tarda más de 6 segundos al conversar, se usa la respuesta integrada. Prepara el modelo aquí antes de jugar.",13,MUTED)
 	var model=LineEdit.new();model.text=str(preferences.values.local_model);model.placeholder_text="Nombre del modelo local instalado";model.custom_minimum_size=Vector2(230,44);content.add_child(model)
-	model.text_changed.connect(func(value):preferences.set_value("local_model",value.strip_edges().left(100)))
+	# Commit a typed model name on completion, not one disk write per letter.
+	model.max_length=100
+	var commit_model=func():preferences.set_value("local_model",model.text.strip_edges())
+	model.text_submitted.connect(func(_value):commit_model.call())
+	model.focus_exited.connect(commit_model)
 	var compact_model=CheckButton.new();compact_model.text="Reducir retención del modelo local";compact_model.custom_minimum_size.y=44
 	compact_model.button_pressed=bool(preferences.values.local_low_memory)
 	compact_model.toggled.connect(func(enabled):preferences.set_value("local_low_memory",enabled))
 	content.add_child(compact_model)
 	_paragraph(content,"Reduce el historial enviado y libera antes el modelo de la memoria. Puede aumentar la espera al volver a conversar.",13,MUTED)
-	var model_status=_paragraph(content,"",13)
+	var model_status=_paragraph(content,"Modelo en pausa temporal; puedes volver a probarlo aquí." if Narrator.cooldown_remaining(model.text)>0 else "",13)
 	var model_test={"request":null}
 	var choose=OptionButton.new();choose.custom_minimum_size.y=44;choose.hide();content.add_child(choose)
 	choose.item_selected.connect(func(index):model.text=choose.get_item_text(index);preferences.set_value("local_model",model.text))
@@ -1607,6 +1611,7 @@ func _ai_settings():
 	prepare_button.pressed.connect(func():
 		if is_instance_valid(model_test.request):return
 		var chosen=model.text.strip_edges()
+		commit_model.call()
 		if chosen.is_empty():model_status.text="Selecciona un modelo en Ajustes.";return
 		var window=modal;var narrator=Narrator.new();narrator.low_memory=bool(preferences.values.local_low_memory);add_child(narrator);model_test.request=narrator
 		prepare_button.disabled=true;detect_button.disabled=true;model.editable=false;choose.disabled=true;cancel_test.show()
@@ -1617,12 +1622,13 @@ func _ai_settings():
 		var ok=await narrator.prepare(chosen)
 		if is_instance_valid(window):window.visibility_changed.disconnect(on_hide)
 		var detail=narrator.timing_text() if ok else narrator.last_error
+		Narrator.note_result(chosen,ok,narrator.last_error)
 		model_test.request=null;narrator.queue_free()
 		if not is_instance_valid(window):return
 		prepare_button.disabled=false;detect_button.disabled=false;model.editable=true;choose.disabled=false;cancel_test.hide()
 		if not window.visible or window!=modal:return
 		model_status.text=("Modelo preparado. " if ok else "")+detail;Language.refresh(self))
-	_button(content,"Listo",_close_dialog,true)
+	_button(content,"Listo",func():commit_model.call();_close_dialog(),true)
 
 func _save_browser():
 	var content=_dialog("Mis historias",590)
@@ -2188,6 +2194,15 @@ func _chat_suggestions(parent,input: LineEdit,foreign: bool=false):
 			if input.editable:
 				input.text=Language.text(question);input.grab_focus();input.caret_column=input.text.length())
 
+func _selected_chat_model() -> String:
+	var name_value=str(preferences.values.local_model).strip_edges().left(100)
+	return name_value if preferences.values.local_external and Narrator.cooldown_remaining(name_value)==0 else ""
+
+func _model_fallback_hint() -> String:
+	if preferences.values.local_external and Narrator.cooldown_remaining(str(preferences.values.local_model))>0:
+		return Language.text("IA integrada · Ollama en pausa temporal")
+	return ""
+
 func _foreign_chat(id: int):
 	var error=Districts.Visit.conversation_error(sim,id)
 	if not error.is_empty():_notify(error);return
@@ -2199,7 +2214,6 @@ func _foreign_chat(id: int):
 	var input=LineEdit.new();input.name="ChatInput";input.placeholder_text="Escribe a "+str(profile.name)+"…";input.max_length=300;content.add_child(input)
 	_chat_suggestions(content,input,true)
 	var send=_button(content,"Enviar",func():pass,true)
-	var model=str(preferences.values.local_model) if preferences.values.local_external else ""
 	var pending={"request":null,"started":0}
 	var cancel=_button(content,"Cancelar espera",func():
 		if is_instance_valid(pending.request):pending.request.abort())
@@ -2217,9 +2231,10 @@ func _foreign_chat(id: int):
 	var submit=func():
 		var message=input.text.strip_edges()
 		if message.is_empty() or send.disabled:return
+		var model=_selected_chat_model()
 		if model.is_empty():
 			if ForeignDialogue.record(sim,id,message,ForeignDialogue.quick_reply(sim,id,message)):
-				input.clear();autosave_dirty=true;status.text="";render.call();input.grab_focus()
+				input.clear();autosave_dirty=true;status.text=_model_fallback_hint();render.call();input.grab_focus()
 			else:status.text=Language.text("Ese habitante no está aquí.")
 			return
 		var session=sim;var actor=int(sim.s.player);var window=modal;var v=Districts.Visit.state(sim);var destination=str(v.target);var clan_index=int(v.clan)
@@ -2232,6 +2247,7 @@ func _foreign_chat(id: int):
 		var reply=await narrator.converse_foreign(model,ForeignDialogue.profile(sim,id),turns)
 		if is_instance_valid(window):window.visibility_changed.disconnect(on_hide)
 		var detail=narrator.last_error;pending.request=null;narrator.queue_free()
+		Narrator.note_result(model,not reply.is_empty(),detail)
 		if not is_instance_valid(window) or session!=sim or int(sim.s.player)!=actor:return
 		timer.stop();send.disabled=false;input.editable=true;cancel.hide()
 		if window!=modal or not window.visible:status.text=Language.text("Petición cancelada.");return
@@ -2241,7 +2257,7 @@ func _foreign_chat(id: int):
 		var current=Districts.Visit.state(sim)
 		if current.get("target")!=destination or int(current.get("clan",-1))!=clan_index or not ForeignDialogue.record(sim,id,message,reply):
 			status.text=Language.text("Ese habitante no está aquí.");return
-		input.clear();autosave_dirty=true;status.text="";render.call();input.grab_focus()
+		input.clear();autosave_dirty=true;status.text=_model_fallback_hint();render.call();input.grab_focus()
 	send.pressed.connect(submit);input.text_submitted.connect(func(_text):submit.call())
 	_button(content,"Cerrar conversación",_close_dialog);input.grab_focus()
 
@@ -2348,7 +2364,7 @@ func _chat(id: int):
 	render.call()
 	var submit=func():
 		if input.text.strip_edges().is_empty() or send.disabled:return
-		var message=input.text;input.clear();var model=str(preferences.values.local_model) if preferences.values.local_external else "";var answer={}
+		var message=input.text;input.clear();var model=_selected_chat_model();var answer={}
 		if model.is_empty():
 			answer=sim.chat(id,message)
 			if answer.has("error"):status.text=answer.error;input.text=message;return
@@ -2364,6 +2380,7 @@ func _chat(id: int):
 			var value=await narrator.converse(model,Dialogue.context(sim,id),turns)
 			if is_instance_valid(window):window.visibility_changed.disconnect(on_hide)
 			var detail=narrator.last_error;pending.request=null;narrator.queue_free()
+			Narrator.note_result(model,not value.is_empty(),detail)
 			if not is_instance_valid(window) or session!=sim or int(sim.s.player)!=actor:return
 			timer.stop();send.disabled=false;input.editable=true;cancel.hide()
 			if window!=modal or not window.visible:
@@ -2373,6 +2390,7 @@ func _chat(id: int):
 			answer=sim.chat(id,message) if value.is_empty() else Dialogue.apply_model(sim,id,message,value)
 			if answer.has("error"):status.text=answer.error;input.text=message;return
 			status.text=answer.reaction
+		if status.text.is_empty():status.text=_model_fallback_hint()
 		autosave_dirty=true;render.call();Language.refresh(self);input.grab_focus()
 	send.pressed.connect(submit);input.text_submitted.connect(func(_text):submit.call())
 	_button(content,"Volver",_close_dialog);input.grab_focus()
