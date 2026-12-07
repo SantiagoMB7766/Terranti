@@ -1132,5 +1132,11 @@
   "Acércate al animal antes de domesticar.": "Approach the animal before domesticating.",
   "Incorporas un animal silvestre al rebaño.": "You add a wild animal to the herd.",
   "Domesticación: 3 de grano, 20 de energía y un turno de trabajo. El animal pasa al rebaño.": "Domestication: 3 grain, 20 energy and one work shift. The animal joins the herd.",
-  "Acercarse y domesticar": "Approach and domesticate"
+  "Acercarse y domesticar": "Approach and domesticate",
+  "Cuota comercial desconocida.": "Unknown trade quota.",
+  "Necesitas un acuerdo comercial vigente.": "You need an active trade agreement.",
+  "La cuota comercial ya está configurada.": "The trade quota is already set.",
+  "Cuota comercial actualizada.": "Trade quota updated.",
+  "Cuota diaria: %.1f alimentos por la misma cantidad de madera.": "Daily quota: %.1f food for the same amount of wood.",
+  "El intercambio se detiene si faltan reservas o espacio.": "Exchange stops when reserves or storage are insufficient."
 }

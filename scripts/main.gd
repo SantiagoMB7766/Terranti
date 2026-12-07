@@ -1974,6 +1974,16 @@ func _planet_details(parent,code: String,atlas):
 					_button(parent,"Fortificar · nivel %d/5" % int(clan.fort),func():_notify(Planet.diplomacy(sim,code,index,"fortify"));_planet_details(parent,code,atlas))
 					continue
 				_paragraph(parent,"Relación: %.0f/100 · Alimentos: %.0f · Madera: %.0f" % [float(clan.attitude),float(clan.food),Planet.timber_stock(clan)],13,TEXT)
+				if clan.status=="trade":
+					_paragraph(parent,"Cuota diaria: %.1f alimentos por la misma cantidad de madera." % Planet.trade_rate(clan),13,GOLD)
+					_paragraph(parent,"El intercambio se detiene si faltan reservas o espacio.",12,MUTED)
+					if sim.can_govern():
+						var quota_row=_hbox(parent,4)
+						for rate_option in Planet.TRADE_RATES:
+							var rate=float(rate_option)
+							var quota_button=_button(quota_row,"Pausa" if rate==0.0 else "%.1f" % rate,func():
+								_notify(Planet.set_trade_rate(sim,code,index,rate));_planet_details(parent,code,atlas))
+							quota_button.disabled=rate==Planet.trade_rate(clan)
 				if clan.status!="war" and clan.attitude<100:
 					var envoy=_button(parent,"Enviar delegación · %d alimentos" % Planet.cost_for_duration(travel_time,"envoy"),func():_envoy_plan(code,index))
 					envoy.disabled=route.is_empty() or Planet.mission_pending(sim,code,"envoy",index)

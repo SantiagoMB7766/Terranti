@@ -12,6 +12,7 @@ static var _distances=PackedFloat64Array()
 # 0 unknown, 1 land, 2 early sea, 3 late sea, 4 blocked, 5 non-land not measured.
 static var _edge_access=PackedByteArray()
 const ENVOY_GIFT=10
+const TRADE_RATES=[0.0,0.5,1.0,2.0]
 const MISSION_NAMES={"explore":"exploración","campaign":"campaña","envoy":"delegación"}
 
 static func countries() -> Array:
@@ -72,6 +73,7 @@ static func valid(v) -> bool:
 				if not Checks.integer(clan[k]):return false
 			if clan.has("settlement") and (c.id==v.origin or not r.known or not Settlement.valid(clan.settlement,clan.population,v.last_day)):return false
 			if clan.has("wood") and (not Checks.number(clan.wood) or clan.wood<0 or clan.wood>1000):return false
+			if clan.has("trade_rate") and (not Checks.number(clan.trade_rate) or float(clan.trade_rate) not in TRADE_RATES):return false
 			if clan.population<0 or clan.population>250 or clan.era<0 or clan.era>9 or clan.fort<0 or clan.fort>5 or clan.food<0 or clan.food>1000 or clan.knowledge<0 or clan.knowledge>1e9 or absf(clan.attitude)>100 or clan.temper<0 or clan.temper>1 or clan.war< -1 or clan.war>2:return false
 	for m in v.missions:
 		if not m is Dictionary or not m.get("target") is String or not v.regions.has(m.target) or m.get("kind","") not in MISSION_NAMES or not m.get("people") is Array or m.people.is_empty() or m.people.size()>20:return false
@@ -366,6 +368,33 @@ static func census(sim,target: String,index: int) -> Dictionary:
 static func timber_stock(clan: Dictionary) -> float:
 	return float(clan.get("wood",float(clan.population)*1.5))
 
+static func trade_rate(clan: Dictionary) -> float:
+	return float(clan.get("trade_rate",0.5))
+
+static func set_trade_rate(sim,target: String,index: int,rate: float) -> String:
+	if not sim.can_govern():return "Necesitas gobernar para negociar."
+	if not is_finite(rate) or rate not in TRADE_RATES:return "Cuota comercial desconocida."
+	if target==sim.s.planet.origin or not sim.s.planet.regions.has(target):return "Descubre primero ese clan."
+	var region=sim.s.planet.regions[target]
+	if not region.known or index<0 or index>=region.clans.size():return "Descubre primero ese clan."
+	var clan=region.clans[index]
+	if clan.status!="trade" or clan.owner=="player":return "Necesitas un acuerdo comercial vigente."
+	if rate==trade_rate(clan):return "La cuota comercial ya está configurada."
+	# The default remains implicit for compatibility with existing saves.
+	if rate==0.5:clan.erase("trade_rate")
+	else:clan.trade_rate=rate
+	return "Cuota comercial actualizada."
+
+# All-or-nothing daily exchange at the established 1:1 treaty price.
+# Never debit a side when its reserve, storage or treaty is insufficient.
+static func daily_trade(stock: Dictionary,clan: Dictionary,food_reserve: float) -> float:
+	if clan.status!="trade" or clan.owner=="player":return 0.0
+	var volume=trade_rate(clan)
+	var timber=timber_stock(clan)
+	if volume<=0 or float(stock.food)-volume<food_reserve or timber-volume<float(clan.population)*0.25 or float(clan.food)+volume>1000.0:return 0.0
+	stock.food-=volume;stock.wood+=volume;clan.food+=volume;clan.wood=timber-volume
+	return volume
+
 # A signed seasonal contribution: opposite hemispheres have opposite cycles.
 # Near the equator, this simplified temperature model has little effect.
 static func food_season(day: int,latitude: float) -> float:
@@ -418,6 +447,7 @@ static func day_tick(sim):
 	sim.s.planet.last_day=day
 	var random=RandomNumberGenerator.new();random.seed=int(sim.s.seed)+day*7187
 	var season_cycle=cos(TAU*float(posmod(day,360))/360.0)
+	var food_reserve=-1.0
 	# JSON may sort the region dictionary on save. Keep the RNG sequence
 	# and allocation of limited trading stock independent of insertion order.
 	for definition in countries():
@@ -434,8 +464,9 @@ static func day_tick(sim):
 			if random.randf()<0.025:clan.population=clampi(int(clan.population)+random.randi_range(-1,2),8,250)
 			if clan.owner=="player" and clan.food>=0.2:
 				clan.food-=0.2;sim.s.resources.food+=0.2
-			if region.known and clan.status=="trade" and sim.s.resources.food>=0.5 and clan.wood>=0.5 and clan.food<=999.5:
-				sim.s.resources.food-=0.5;sim.s.resources.wood+=0.5;clan.food+=0.5;clan.wood-=0.5
+			if region.known and clan.status=="trade":
+				if food_reserve<0.0:food_reserve=0.5*sim._population_of(int(sim.s.house))
+				daily_trade(sim.s.resources,clan,food_reserve)
 			if int(clan.war)>=0:
 				clan.food=maxf(0,clan.food-1);clan.population=maxi(8,int(clan.population)-(1 if random.randf()<0.04 else 0))
 				if clan.food<12 or random.randf()<0.025:clan.war=-1
