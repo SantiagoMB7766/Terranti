@@ -36,6 +36,25 @@ func run():
 	check(sim.s.exiled and int(sim.s.player)==former and not sim.can_govern(),"Voluntary renunciation preserves control of the same citizen")
 	sim.player().health=0;sim._cleanup()
 	check(sim.s.exiled and not sim.s.game_over and sim.player().parents.has(former),"Citizen lineage continues through a real child without receiving the crown")
+	check(int(sim.s.heir)==0 and int(sim.s.regent)==0,"A citizen without children does not retain their predecessor as heir or regent")
+	var civil_reload=Sim.new()
+	check(civil_reload.restore(JSON.parse_string(JSON.stringify(sim.s))) and civil_reload.s.exiled and int(civil_reload.s.player)==int(sim.s.player) and int(civil_reload.s.ruler)==int(sim.s.ruler),"Citizen succession preserves control and the independent ruler through a save")
+	sim=fresh()
+	var twins=sim.living_children(int(sim.s.player))
+	twins[0].age=18;twins[1].age=18;sim.s.heir=0
+	var older_id=mini(int(twins[0].id),int(twins[1].id))
+	check(int(sim.living_children(int(sim.s.player))[0].id)==older_id,"Equal-age heirs have a deterministic identity tie-break")
+	sim.s.heir=maxi(int(twins[0].id),int(twins[1].id))
+	check(int(sim.living_children(int(sim.s.player))[0].id)==int(sim.s.heir),"An explicitly designated child still takes priority")
+	var designated=sim.person(int(sim.s.heir));var next_generation=sim._person(int(designated.house),0,"Aprendiz",Vector2(20,25))
+	next_generation.parents=[designated.id];next_generation.generation=int(designated.generation)+1;next_generation.royal=true
+	designated.children.append(next_generation.id)
+	sim.renounce_crown()
+	var independent_ruler=int(sim.s.ruler);var world_seed=int(sim.s.seed);var inherited_id=int(next_generation.id)
+	sim.player().health=0;sim._cleanup()
+	check(int(sim.s.heir)==inherited_id and int(sim.s.ruler)==independent_ruler and int(sim.s.seed)==world_seed,"Citizen succession discovers the next real generation without changing the world or its ruler")
+	sim.player().health=0;sim._cleanup()
+	check(int(sim.s.player)==inherited_id and int(sim.s.heir)==0 and sim.s.exiled and not sim.s.game_over,"A second citizen succession continues the same dynasty without taking the crown")
 	# Every stage is gated and reachable; the final stage supports paid repeat projects.
 	sim=fresh();sim.s.resources.knowledge=100000
 	Civ.month(sim);check(sim.s.era==0,"Knowledge alone cannot bypass time requirements")
