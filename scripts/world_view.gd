@@ -27,7 +27,8 @@ var touch_camera=Vector2.ZERO
 var touch_moved=false
 var simulation
 var ground: ImageTexture
-var scenery=[]
+# One sorted bucket per terrain row. Built only when changing maps.
+var scenery_rows=[]
 var camera=Vector2(20,23)
 var zoom=1.35
 var motion={}
@@ -67,7 +68,8 @@ func attach(value):
 
 func _terrain_texture() -> ImageTexture:
 	# Baked at native tile resolution. Forest and stone have original varied sprites.
-	scenery.clear()
+	scenery_rows.clear()
+	for y in range(Sim.H):scenery_rows.append([])
 	var tile_size=Sim.TILE
 	var im=Image.create(Sim.W*tile_size,Sim.H*tile_size,false,Image.FORMAT_RGBA8)
 	var tiles=simulation.visible_terrain()
@@ -82,6 +84,7 @@ func _terrain_texture() -> ImageTexture:
 	if biome=="Árido":grass=Color("b7a375")
 	if biome=="Boreal":grass=Color("8a9d86")
 	if biome=="Tropical":grass=Color("6b9b65")
+	if biome=="Subtropical":grass=Color("91a36b")
 	var random=RandomNumberGenerator.new();random.seed=int(simulation.s.seed)^hash(location_key)
 	var noise=FastNoiseLite.new();noise.seed=int((int(simulation.s.seed)^hash(location_key)) % 2147483647);noise.frequency=0.075
 	var trees=[];var rocks=[]
@@ -96,7 +99,8 @@ func _terrain_texture() -> ImageTexture:
 			if terrain==1:color=color.darkened(0.09)
 			if terrain==2:color=color.lerp(Color("959b83"),0.3)
 			if terrain==3:color=Color("518b9a").lightened(maxf(0,shade))
-			if foreign and x>=2 and x<=61 and y in [8,15,22,29,36]:color=color.lerp(Color("b8a47a"),0.8)
+			var street=foreign and x>=2 and x<=61 and y in [8,15,22,29,36]
+			if street:color=color.lerp(Color("b8a47a"),0.8)
 			im.fill_rect(Rect2i(p,Vector2i(tile_size,tile_size)),color)
 			if terrain!=3:
 				for j in range(5):
@@ -104,10 +108,23 @@ func _terrain_texture() -> ImageTexture:
 					im.fill_rect(Rect2i(dot,Vector2i(2,1)),color.lightened(0.12) if j%2==0 else color.darkened(0.10))
 				if terrain==0 and random.randf()<0.27:
 					var tuft=p+Vector2i(random.randi_range(4,22),random.randi_range(5,22))
-					im.fill_rect(Rect2i(tuft,Vector2i(1,4)),color.darkened(0.23));im.fill_rect(Rect2i(tuft+Vector2i(-2,1),Vector2i(2,2)),color.darkened(0.16))
-					im.fill_rect(Rect2i(tuft+Vector2i(1,2),Vector2i(2,2)),color.lightened(0.11))
-					if random.randf()<0.22:im.fill_rect(Rect2i(tuft-Vector2i(1,1),Vector2i(3,2)),Color("e9d58d") if random.randf()<0.6 else Color("dba3a1"))
+					var flower=random.randf()<0.22
+					var bloom=Color("e9d58d") if not flower or random.randf()<0.6 else Color("dba3a1")
+					if not street:
+						if biome=="Árido":
+							im.fill_rect(Rect2i(tuft,Vector2i(3,2)),color.darkened(0.23))
+							im.fill_rect(Rect2i(tuft+Vector2i(3,-1),Vector2i(3,1)),color.lightened(0.20))
+						else:
+							im.fill_rect(Rect2i(tuft,Vector2i(1,4)),color.darkened(0.23));im.fill_rect(Rect2i(tuft+Vector2i(-2,1),Vector2i(2,2)),color.darkened(0.16))
+							im.fill_rect(Rect2i(tuft+Vector2i(1,2),Vector2i(2,2)),color.lightened(0.11))
+							if biome=="Tropical":im.fill_rect(Rect2i(tuft+Vector2i(-3,-1),Vector2i(2,2)),color.darkened(0.30))
+							if flower:im.fill_rect(Rect2i(tuft-Vector2i(1,1),Vector2i(3,2)),bloom)
 			else:
+				# Baked ripples add texture without allocating per-frame particles.
+				for j in range(2):
+					var ripple=p+Vector2i(6+posmod(x*7+y*11+j*5,12),6+posmod(x*3+y*7+j*9,13))
+					im.fill_rect(Rect2i(ripple,Vector2i(7,1)),color.lightened(0.17))
+					im.fill_rect(Rect2i(ripple+Vector2i(2,2),Vector2i(4,1)),color.darkened(0.10))
 				for off in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]:
 					var q=Vector2i(x,y)+off
 					if q.x<0 or q.y<0 or q.x>=Sim.W or q.y>=Sim.H:continue
@@ -116,17 +133,33 @@ func _terrain_texture() -> ImageTexture:
 					im.fill_rect(edge,Color("c4bd89"))
 					var shallows=Rect2i(p+Vector2i(4 if off.x<0 else 20,0),Vector2i(4,28)) if off.x!=0 else Rect2i(p+Vector2i(0,4 if off.y<0 else 20),Vector2i(28,4))
 					im.fill_rect(shallows,Color("76a6a7"))
+					# Short alternating edge strokes break the uniform shore line.
+					for j in range(3):
+						var along=3+j*8+posmod(x+y+j,3)
+						var stroke=Rect2i(p+Vector2i(3 if off.x<0 else 24,along),Vector2i(2,4)) if off.x!=0 else Rect2i(p+Vector2i(along,3 if off.y<0 else 24),Vector2i(4,2))
+						im.fill_rect(stroke,Color("aabca0"))
 	# Decorate in depth order, independent from navigation and the save state.
 	for y in range(Sim.H):
 		for x in range(Sim.W):
 			var terrain=int(tiles[y*Sim.W+x])
 			if terrain==1:
 				var sprite=trees[random.randi_range(0,3)]
-				scenery.append({"y":float(y)+1.0,"kind":"tree","texture":sprite,"pos":Vector2(x*tile_size-2+random.randi_range(-3,3),y*tile_size-8+random.randi_range(-2,2))})
+				scenery_rows[y].append({"cell":Vector2i(x,y),"y":float(y)+1.0,"kind":"tree","texture":sprite,"pos":Vector2(x*tile_size-2+random.randi_range(-3,3),y*tile_size-8+random.randi_range(-2,2))})
 			elif terrain==2:
 				var sprite=rocks[random.randi_range(0,2)]
 				_blend_sprite(im,sprite,Vector2i(x*tile_size+random.randi_range(-3,3),y*tile_size+5))
 	return ImageTexture.create_from_image(im)
+
+# Cull row buckets first, then sorted columns. Use the actual terrain cell
+# for rural clearing, rather than recovering it from the jittered sprite.
+static func append_visible_trees(rows: Array,bounds: Rect2,cleared: Dictionary,out: Array):
+	var first=maxi(0,floori(bounds.position.y)-1)
+	var end=mini(rows.size(),ceili(bounds.end.y)+1)
+	for y in range(first,end):
+		for tree in rows[y]:
+			if tree.cell.x<floori(bounds.position.x)-1:continue
+			if tree.cell.x>ceili(bounds.end.x)+1:break
+			if bounds.has_point(tree.pos/Sim.TILE) and not cleared.has(tree.cell):out.append(tree)
 
 func _blend_sprite(target: Image, sprite: Image, pos: Vector2i):
 	if sprite.get_format()!=Image.FORMAT_RGBA8:sprite.convert(Image.FORMAT_RGBA8)
@@ -257,8 +290,7 @@ func _draw():
 		var area=simulation.Land.footprint(Vector2(field.x,field.y))
 		for y in range(area.position.y,area.end.y):
 			for x in range(area.position.x,area.end.x):cleared_cells[Vector2i(x,y)]=true
-	for tree in scenery:
-		if visible_world.has_point(tree.pos/Sim.TILE) and not cleared_cells.has(Vector2i((tree.pos/Sim.TILE).round())):drawn.append(tree)
+	append_visible_trees(scenery_rows,visible_world,cleared_cells,drawn)
 	for b in buildings:
 		if b.kind not in ["road","farm"] and visible_world.has_point(Vector2(b.x,b.y)):drawn.append({"y":building_depth(float(b.y)),"kind":"building","data":b})
 	for a in agents:
@@ -548,7 +580,7 @@ func _draw_overview():
 				draw_texture_rect(overview_cache[key],rect,false)
 			else:draw_rect(rect,Color("243a30"))
 			draw_rect(rect,Color("a1b18a") if known else Color("344c3b"),false,2.0/zoom)
-			var text=Language.text("Poblado") if key==simulation.Districts.HOME else key if known else Language.text("Sin explorar")
+			var text=Language.text("Poblado") if key==simulation.Districts.HOME else Language.text(simulation.Districts.direction_name(key)) if known else Language.text("Sin explorar")
 			draw_string(get_theme_default_font(),origin+Vector2(15,35)/zoom,text,HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(14/zoom),Color("eee3bf") if known else Color("9caa94"))
 	var p=simulation.player();draw_circle(Vector2(p.x,p.y)*Sim.TILE,6/zoom,Color("ffe5a3"))
 	draw_set_transform(Vector2.ZERO)
