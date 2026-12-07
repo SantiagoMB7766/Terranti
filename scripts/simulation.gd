@@ -856,13 +856,8 @@ func _form_households():
 	adults.sort_custom(func(a,b):return a.id!=b.id and (a.id==s.player or (b.id!=s.player and a.age<b.age)))
 	for a in adults:
 		if a.partner!=0:continue
-		var candidates=adults.duplicate()
-		candidates.sort_custom(func(x,y):return _household_score(a,x)>_household_score(a,y))
-		for b in candidates:
-			if b.partner!=0 or a.id==b.id or a.house!=b.house or absf(a.age-b.age)>18:continue
-			if _close_kin(a,b) or social_bond(int(a.id),int(b.id))< -20:continue
-			_pair(a,b)
-			break
+		var candidate=_best_household_candidate(a,adults)
+		if not candidate.is_empty():_pair(a,candidate)
 	# A small stream of families keeps the settlement alive between reigns.
 	var population=0
 	for a in s.agents:
@@ -1362,8 +1357,22 @@ func _close_kin(a: Dictionary,b: Dictionary) -> bool:
 		if not ancestor.is_empty() and ancestor.parents.has(a.id):return true
 	return false
 
-func _household_score(a: Dictionary, b: Dictionary) -> float:
-	return social_bond(int(a.id),int(b.id))-absf(float(a.age)-float(b.age))*2.0
+# Greedy maximum over eligible candidates, with no copied or sorted candidate array.
+# Equal scores use the lower resident ID; no additional random draws.
+func _best_household_candidate(a: Dictionary,candidates: Array) -> Dictionary:
+	var best={}
+	var best_score=-INF
+	for b in candidates:
+		if b.partner!=0 or a.id==b.id or a.house!=b.house:continue
+		var gap=absf(float(a.age)-float(b.age))
+		if gap>18:continue
+		var bond=social_bond(int(a.id),int(b.id))
+		if bond< -20:continue
+		var score=bond-gap*2.0
+		if not best.is_empty() and (score<best_score or (score==best_score and int(b.id)>=int(best.id))):continue
+		if _close_kin(a,b):continue
+		best=b;best_score=score
+	return best
 
 func _pair(a: Dictionary,b: Dictionary):
 	a.partner=b.id;b.partner=a.id
