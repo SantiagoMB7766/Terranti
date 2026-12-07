@@ -12,10 +12,38 @@ func check(condition: bool,title: String):
 	if condition:print("PASS: "+title)
 	else:failures+=1;printerr("FAIL: "+title)
 
+# Reference utility ranking before the allocation-free implementation.
+func reference_goal(a: Dictionary, grievance: float, authority: float) -> String:
+	if a.hunger>=75 or a.health<55:return "security"
+	if a.age<16:return "knowledge"
+	var family=20.0+minf(24.0,a.children.size()*8.0)+(12.0 if int(a.partner)>0 else 0.0)+float(a.traits[2])*12.0
+	var scores={"security":22.0+(100.0-float(a.health))*0.45+float(a.hunger)*0.23+(1.0-float(a.traits[0]))*8.0,"family":family,"craft":24.0+maxf(float(a.skills[0]),float(a.skills[1]))*1.6+float(a.traits[3])*16.0,"knowledge":18.0+float(a.traits[1])*35.0+float(a.skills[3])*1.4,"community":22.0+float(a.traits[2])*32.0,"influence":12.0+float(a.get("ambition",0.5))*33.0+grievance*0.24+maxf(0.0,50.0-authority)*0.30}
+	var best="security"
+	for key in Mind.GOALS:
+		if scores[key]>scores[best]:best=key
+	return best
+
 func run():
 	var sim=Sim.new()
 	sim.create("Valle","Ari",{"skin":1,"hair":0,"style":0,"beard":0,"cloth":0},-3.7,40.4,1,80808)
 	check(sim.validate(sim.s),"Fresh AI state validates")
+	var generator=RandomNumberGenerator.new();generator.seed=808081
+	var equivalent=true;var observed={}
+	for index in range(1024):
+		var profile={"age":generator.randf_range(0,90),"hunger":generator.randf_range(0,100),"health":generator.randf_range(0,100),"traits":[],"skills":[],"children":[],"partner":index%2,"ambition":generator.randf()}
+		for trait in range(4):
+			profile.traits.append(generator.randf());profile.skills.append(generator.randf_range(0,20))
+		for child_index in range(index%5):profile.children.append(child_index+1)
+		var grievance=generator.randf_range(0,100);var authority=generator.randf_range(0,100)
+		var chosen=Mind.choose_goal(profile,grievance,authority)
+		equivalent=equivalent and chosen==reference_goal(profile,grievance,authority)
+		observed[chosen]=true
+	check(equivalent and observed.size()==Mind.GOALS.size(),"Allocation-free utility ranking agrees with reference for 1024 seeded profiles across all goals")
+	var tie_profile={"age":20,"hunger":0.0,"health":100.0,"traits":[1.0,0.0,0.0,0.0],"skills":[0.0,0.0,0.0,0.0],"children":[],"partner":0,"ambition":0.0}
+	check(Mind.choose_goal(tie_profile,50.0,60.0)=="craft","Equal craft and influence utilities retain earlier goal priority")
+	var boundary_profile=tie_profile.duplicate(true);boundary_profile.hunger=75.0
+	check(Mind.choose_goal(boundary_profile,100.0,0.0)=="security","Survival takes precedence at the hunger boundary")
+
 	var a=sim.s.agents[4]
 	var b=sim.s.agents[5]
 	var initial=a.mind.goal
