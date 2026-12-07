@@ -893,6 +893,7 @@
   "Tu pueblo. Su lugar en la historia.": "Your people. Their place in history.",
   "Alfa 0.17": "Alpha 0.17",
   "El cultivo necesita una parcela de 3 × 2 casillas sin árboles, agua ni roca.": "Crops need a clear 3 × 2 plot without trees, water or rock.",
+  "El cercado necesita una parcela de 3 × 2 casillas sin árboles, agua ni roca.": "The pen needs a clear 3 × 2 plot without trees, water or rock.",
   "La parcela se superpone a un camino o una construcción.": "The plot overlaps a path or building.",
   "Producción: +%d%% · Agua: %s · Granero: %s": "Production: +%d%% · Water: %s · Granary: %s",
   "Sí": "Yes",

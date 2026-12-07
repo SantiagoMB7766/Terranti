@@ -347,7 +347,7 @@ func _draw():
 		var cell=world_position(get_local_mouse_position()).floor()
 		var extent=Vector2(1,1)*Sim.TILE if placing in ["road","wall","gate"] else Vector2(3,2)*Sim.TILE
 		var footprint=cell*Sim.TILE if placing in ["road","wall","gate"] else cell*Sim.TILE+Vector2(-28,-8)
-		if placing=="farm":footprint=Vector2(simulation.Land.footprint(cell).position)*Sim.TILE
+		if placing in simulation.Land.RURAL:footprint=Vector2(simulation.Land.footprint(cell).position)*Sim.TILE
 		placement_reason=simulation.placement_error(placing,cell)
 		var tint=Color("a9d28b") if placement_reason.is_empty() else Color("d87e73")
 		draw_rect(Rect2(footprint,extent),Color(tint.r,tint.g,tint.b,0.30))

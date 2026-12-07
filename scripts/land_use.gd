@@ -3,15 +3,29 @@ extends RefCounted
 static func footprint(cell: Vector2) -> Rect2i:
 	return Rect2i(Vector2i(cell.floor())-Vector2i(1,1),Vector2i(3,2))
 
-static func error(sim,cell: Vector2) -> String:
-	for y in range(footprint(cell).position.y,footprint(cell).end.y):
-		for x in range(footprint(cell).position.x,footprint(cell).end.x):
-			if not sim._inside(x,y) or int(sim.s.terrain[y*sim.W+x]) !=0:return "El cultivo necesita una parcela de 3 × 2 casillas sin árboles, agua ni roca."
+const RURAL=["farm","livestock_pen"]
+
+static func structure_footprint(kind: String,cell: Vector2) -> Rect2i:
+	if kind in ["road","wall","gate"]:return Rect2i(Vector2i(cell.floor()),Vector2i.ONE)
+	return footprint(cell)
+
+# Test both directions: new plots against all structures and every later
+# structure against existing plots (including unfinished buildings).
+static func overlap_error(sim,kind: String,cell: Vector2) -> String:
+	var candidate=structure_footprint(kind,cell)
 	for building in sim.s.buildings:
-		var size_value=Vector2i(1,1) if building.kind in ["road","wall","gate"] else Vector2i(3,2)
-		var start=Vector2i(building.x,building.y) if size_value==Vector2i(1,1) else Vector2i(building.x-1,building.y-1)
-		if footprint(cell).intersects(Rect2i(start,size_value)):return "La parcela se superpone a un camino o una construcción."
+		if kind not in RURAL and building.kind not in RURAL:continue
+		if candidate.intersects(structure_footprint(str(building.kind),Vector2(building.x,building.y))):
+			return "La parcela se superpone a un camino o una construcción."
 	return ""
+
+static func error(sim,cell: Vector2,kind: String="farm") -> String:
+	var area=footprint(cell)
+	for y in range(area.position.y,area.end.y):
+		for x in range(area.position.x,area.end.x):
+			if not sim._inside(x,y) or int(sim.s.terrain[y*sim.W+x])!=0:
+				return "El cercado necesita una parcela de 3 × 2 casillas sin árboles, agua ni roca." if kind=="livestock_pen" else "El cultivo necesita una parcela de 3 × 2 casillas sin árboles, agua ni roca."
+	return overlap_error(sim,kind,cell)
 
 static func bonuses(sim,site: Dictionary) -> Dictionary:
 	var water=false;var store=false
