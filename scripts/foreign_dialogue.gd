@@ -47,17 +47,45 @@ static func history(sim,id: int) -> Array:
 	var actor=int(sim.s.player)
 	return turns.filter(func(turn):return int(turn.actor)==actor).duplicate(true)
 
+# Read-only replies grounded in the census, without inventing relationships.
+static func context_reply(info: Dictionary,kind: String,en: bool,era_name: String) -> String:
+	match kind:
+		"age":
+			return ("I am %d years old." if en else "Tengo %d años.") % int(info.age)
+		"history":
+			return ("Our clan is in the %s." if en else "Nuestro clan está en la etapa: %s.") % era_name
+		"family":
+			var family: Dictionary=info.family
+			var parts=PackedStringArray()
+			var parents=PackedStringArray()
+			for key in ["parent","second_parent"]:
+				var name=str(family.get(key,""))
+				if not name.is_empty():parents.append(name)
+			if not parents.is_empty():
+				parts.append(("My known parents: %s." if en else "Mis padres conocidos: %s.") % ", ".join(parents))
+			if not str(family.partner).is_empty():
+				parts.append(("My partner is %s." if en else "Mi pareja es %s.") % str(family.partner))
+			if not family.children.is_empty():
+				parts.append(("Among my children: %s." if en else "Entre mis hijos: %s.") % ", ".join(family.children))
+			if not family.siblings.is_empty():
+				parts.append(("Among my siblings: %s." if en else "Entre mis hermanos: %s.") % ", ".join(family.siblings))
+			if parts.is_empty():
+				return "I have no recorded family relationships here." if en else "No tengo vínculos familiares registrados aquí."
+			return " ".join(parts).left(MAX_TEXT)
+	return ""
+
 # Offline conversation uses the actual foreign census and strategic stocks.
 static func quick_reply(sim,id: int,message: String) -> String:
 	var info=profile(sim,id)
 	if info.is_empty():return ""
 	var kind=sim.Dialogue.intent(message)
 	var en=sim.Dialogue.Language.locale=="en"
+	var contextual=context_reply(info,kind,en,sim.Dialogue.Language.text(info.era))
+	if not contextual.is_empty():return contextual
 	match kind:
 		"greet":return ("Welcome to %s, %s." if en else "Bienvenido a %s, %s.") % [info.clan,info.visitor]
 		"food":return ("We have %d food in reserve." if en else "Tenemos %d alimentos en reserva.") % info.food
 		"work":return ("My role is %s." if en else "Mi oficio es %s.") % sim.Dialogue.Language.text(info.role)
-		"family":return ("My family lives here. You can see our relationships in my profile." if en else "Mi familia es de aquí. Puedes consultar nuestros vínculos en mi ficha.")
 		"war":return "Talk to our ruler about agreements." if en else "Habla con nuestro gobernante sobre los acuerdos."
 		"insult":return "I would rather you spoke respectfully." if en else "Prefiero que me hables con respeto."
 		"apology":return "We can continue talking." if en else "Podemos seguir hablando."

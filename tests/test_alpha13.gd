@@ -3,6 +3,7 @@ const Sim=preload("res://scripts/simulation.gd")
 const Clock=preload("res://scripts/game_clock.gd")
 const Planet=preload("res://scripts/planet.gd")
 const Dialogue=preload("res://scripts/social_dialogue.gd")
+const ForeignDialogue=preload("res://scripts/foreign_dialogue.gd")
 const Fauna=preload("res://scripts/fauna.gd")
 const Manual=preload("res://scripts/manual_work.gd")
 const Art=preload("res://scripts/building_art.gd")
@@ -17,6 +18,15 @@ func fresh(seed: int=59173):
  var sim=Sim.new();sim.create("Clan del Roble","Aren",{"skin":1,"hair":0,"style":0,"beard":0,"cloth":0},-3.7,40.4,1,seed);return sim
 func json_copy(value):return JSON.parse_string(JSON.stringify(value))
 func run():
+ check(Dialogue.intent("¿En qué época estamos?")=="history" and Dialogue.intent("What era are we in?")=="history","Historical questions recognized in Spanish and English")
+ var foreign_info={"age":34,"family":{"parent":"Aran","second_parent":"Mira","partner":"Lina","children":["Nara"],"siblings":["Taro"]}}
+ check(ForeignDialogue.context_reply(foreign_info,"age",false,"Neolítico")=="Tengo 34 años." and ForeignDialogue.context_reply(foreign_info,"age",true,"Neolithic")=="I am 34 years old.","Foreign replies use the recorded age in both languages")
+ check(ForeignDialogue.context_reply(foreign_info,"history",true,"Neolithic")=="Our clan is in the Neolithic.","Foreign historical replies use the localized actual era")
+ var family_reply=ForeignDialogue.context_reply(foreign_info,"family",false,"Neolítico")
+ check("Aran, Mira" in family_reply and "Lina" in family_reply and "Nara" in family_reply and "Taro" in family_reply,"Foreign family replies include only recorded relations")
+ foreign_info.family={"parent":"","second_parent":"","partner":"","children":[],"siblings":[]}
+ check(ForeignDialogue.context_reply(foreign_info,"family",true,"Neolithic")=="I have no recorded family relationships here.","An empty census family does not invent relatives")
+ check(ForeignDialogue.context_reply(foreign_info,"unknown",false,"Neolítico").is_empty(),"Unsupported topics still use the existing fallback")
  var sim=fresh();var age=float(sim.player().age)
  Clock.advance(sim,Clock.DAY_SECONDS*7)
  check(Clock.day(sim)==7,"The weekly calendar boundary advances exactly seven days")
