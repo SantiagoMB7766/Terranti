@@ -1,6 +1,7 @@
 extends SceneTree
 const Sim=preload("res://scripts/simulation.gd")
 const Save=preload("res://scripts/save_store.gd")
+const Painter=preload("res://scripts/world_view.gd")
 var checks=0
 var failures=0
 func _initialize():call_deferred("run")
@@ -85,4 +86,35 @@ func run():
 	var exterior=search.visible_terrain();exterior.fill(0);exterior[22*search.W+10]=1
 	search.district_nav_key="";seeker.x=1.5;seeker.y=22.5
 	check(search.Manual.resource_target(search,"wood")==Vector2(8.5,22.5),"Personal work searches the current exterior map rather than home")
+	var exit_world=fresh();exit_world.s.terrain.fill(0);exit_world.s.buildings.clear()
+	var exit_player=exit_world.player();exit_player.x=32.5;exit_player.y=22.5
+	exit_world._rebuild_nav()
+	var exit_before=copy(exit_world.s)
+	check(exit_world.Manual.border_target(exit_world,Vector2i(1,0))==Vector2(63.5,22.5) and exit_world.Manual.border_target(exit_world,Vector2i(0,-1))==Vector2(32.5,0.5),"Exit search selects nearest cardinal border on open terrain")
+	check(exit_world.s==exit_before or copy(exit_world.s)==exit_before,"Exit search leaves the saved world unchanged")
+	for y in range(exit_world.H):exit_world.s.terrain[y*exit_world.W+40]=2
+	exit_world._rebuild_nav()
+	check(exit_world.Manual.border_target(exit_world,Vector2i(1,0))==Vector2(-1,-1),"Unreachable east border returns no route")
+	exit_world.s.terrain[10*exit_world.W+40]=0;exit_world._rebuild_nav()
+	var exit_point=exit_world.Manual.border_target(exit_world,Vector2i(1,0))
+	check(exit_point.x==63.5 and not exit_world.player_nav().get_id_path(Vector2i(32,22),Vector2i(exit_point.floor())).is_empty(),"A distant border gap yields a reachable exit")
+	check(exit_world.Manual.border_target(exit_world,Vector2i(1,1))==Vector2(-1,-1),"Non-cardinal exits are rejected")
+	# Compare culled tree order against a complete scan across several viewports.
+	var rows=[];var all=[]
+	for y in range(Sim.H):
+		rows.append([])
+		for x in range(Sim.W):
+			if (x+y)%3!=0:continue
+			var tree={"cell":Vector2i(x,y),"pos":Vector2(x*Sim.TILE-3,y*Sim.TILE-8)}
+			rows[y].append(tree);all.append(tree)
+	var cleared={Vector2i(12,9):true,Vector2i(15,9):true}
+	var equivalent=true
+	for y in range(0,Sim.H,4):
+		for x in range(0,Sim.W,4):
+			var bounds=Rect2(Vector2(x,y)+Vector2(0.3,-0.2),Vector2(13.5,8.5));var actual=[]
+			Painter.append_visible_trees(rows,bounds,cleared,actual)
+			var expected=all.filter(func(tree):return bounds.has_point(tree.pos/Sim.TILE) and not cleared.has(tree.cell))
+			equivalent=equivalent and actual==expected
+	check(equivalent,"Visible row buckets match complete forest scan across 176 viewports")
+	check(sim.Districts.direction_name("0:-1")=="Comarca al norte" and sim.Districts.direction_name("-2:-1")=="Comarca al noroeste" and sim.Districts.direction_name("1:2")=="Comarca al sureste","Overview labels use directions instead of raw coordinates")
 	print("TERRANTI_ALPHA18_DONE checks=%d failures=%d" % [checks,failures]);quit(1 if failures else 0)

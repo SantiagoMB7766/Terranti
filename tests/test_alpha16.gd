@@ -110,13 +110,18 @@ func run():
 	check(FileAccess.get_file_as_string(directory.path_join("dynasty.json"))=="new story","The historical one-time reset does not delete a later story")
 	put(directory.path_join("preferences.cfg"),"keep settings")
 	put(directory.path_join("unrelated.json"),"keep unrelated")
-	check(Save.reset_playtest(directory),"Alpha startup clears all three slots and their recovery chains")
+	check(not Save.playtest_reset_requested(PackedStringArray(),false,true),"Ordinary editor launches preserve stories")
+	check(not Save.playtest_reset_requested(PackedStringArray(["--reset-playtest"]),false,false),"Exported builds never allow startup resets")
+	check(not Save.playtest_reset_requested(PackedStringArray(["--reset-playtest"]),true,true),"Smoke mode cannot reset stories")
+	check(not Save.playtest_reset_requested(PackedStringArray(["--reset-playtest","--keep-saves"]),false,true),"Keep-saves overrides an explicit reset")
+	check(Save.playtest_reset_requested(PackedStringArray(["--reset-playtest"]),false,true),"Only an explicit editor playtest flag enables startup resets")
+	check(Save.reset_playtest(directory),"Explicit playtest reset clears all three slots and their recovery chains")
 	var cleared=true
 	for slot in [1,2,3]:
 		cleared=cleared and not Save.exists_path(Save.slot_path(slot,directory)) and not Save.exists_path(Save.autosave_path(slot,directory))
 	check(cleared and FileAccess.file_exists(directory.path_join("preferences.cfg")) and FileAccess.file_exists(directory.path_join("unrelated.json")),"Reset is restricted to story files")
 	put(directory.path_join("dynasty_3_auto.json.bak2"),"next launch")
-	check(Save.reset_playtest(directory) and not Save.exists_path(Save.autosave_path(3,directory)),"Each actual playtest restart clears newly created stories too")
+	check(Save.reset_playtest(directory) and not Save.exists_path(Save.autosave_path(3,directory)),"A second explicit reset clears newly created stories too")
 	sim=fresh();var npc=sim.s.agents[4];var id=int(npc.id);sim.s.social["1:"+str(id)]=40
 	check(not Narrator.decode(JSON.stringify(response("follow"))).is_empty(),"A model can propose a known action with a free language reply")
 	var state=JSON.stringify(sim.s);var malformed=response("grant_gold")

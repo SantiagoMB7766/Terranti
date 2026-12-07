@@ -23,7 +23,7 @@ const TAME_ENERGY=20
 
 static func tame_error(sim,id: int,require_near: bool=true) -> String:
 	var p=sim.player()
-	if p.is_empty() or p.health<=0 or p.age<16 or not sim.can_govern() or sim.Districts.outside(sim):return "Debes ser un gobernante adulto en tu poblado para domesticar."
+	if p.is_empty() or p.health<=0 or p.age<16 or bool(sim.s.get("game_over",false)) or not sim.can_govern() or sim.Districts.outside(sim):return "Debes ser un gobernante adulto en tu poblado para domesticar."
 	var house=int(p.house)
 	if sim.era_for(house)<2:return "La domesticación se desbloquea con la agricultura."
 	var animal={}
@@ -95,17 +95,59 @@ static func valid(v) -> bool:
 		ids[int(a.id)]=true
 	return true
 
-static func hunt(sim,id: int) -> String:
-	ensure(sim);var p=sim.player()
+# A hunter needs to reach a cell within range, not stand on the animal.
+# Plan all candidates together so a nearer unreachable animal cannot hide
+# a farther reachable one. A* is used only for the chosen walk.
+static func approach(sim,id: int=0) -> Dictionary:
+	var p=sim.player()
+	if p.is_empty() or p.health<=0 or sim.Districts.Visit.active(sim):return {}
+	var origin=Vector2(p.x,p.y)
+	var goals={};var nearby={};var near_distance=INF
+	for a in sim.visible_fauna().animals:
+		if id>0 and int(a.id)!=id:continue
+		var point=Vector2(a.x,a.y)
+		var distance=origin.distance_squared_to(point)
+		if distance<=9 and (distance<near_distance or (distance==near_distance and int(a.id)<int(nearby.get("id",0)))):
+			nearby={"id":int(a.id),"point":origin};near_distance=distance
+		var cell=Vector2i(point.floor())
+		for y in range(cell.y-3,cell.y+4):
+			for x in range(cell.x-3,cell.x+4):
+				if not sim._inside(x,y):continue
+				var candidate=Vector2i(x,y)
+				var d=(Vector2(candidate)+Vector2(0.5,0.5)).distance_squared_to(point)
+				if d>9:continue
+				var previous=goals.get(candidate,{})
+				if previous.is_empty() or d<float(previous.distance) or (d==float(previous.distance) and int(a.id)<int(previous.id)):
+					goals[candidate]={"id":int(a.id),"distance":d}
+	if not nearby.is_empty():return nearby
+	if goals.is_empty():return {}
+	var target=sim.Manual.nearest_walkable(sim,func(cell):return goals.has(cell))
+	if target.x<0:return {}
+	return {"id":int(goals[Vector2i(target.floor())].id),"point":target}
+
+static func hunt_error(sim,id: int,require_near: bool=true) -> String:
+	var p=sim.player()
 	if p.is_empty() or p.age<16:return "Necesitas un personaje adulto para cazar."
-	var roaming=sim.Districts.outside(sim);var animals=sim.visible_fauna().animals
-	for a in animals:
+	if p.health<=0 or bool(sim.s.get("game_over",false)) or sim.Districts.Visit.active(sim):return "No puedes cazar ahora."
+	if not sim.s.get("manual_action",{}).is_empty():return "Termina el trabajo actual antes de cazar."
+	var roaming=sim.Districts.outside(sim)
+	for a in sim.visible_fauna().animals:
 		if int(a.id)!=id:continue
-		if Vector2(a.x,a.y).distance_to(Vector2(p.x,p.y))>3:return "Acércate al animal antes de cazar."
+		if require_near and Vector2(a.x,a.y).distance_squared_to(Vector2(p.x,p.y))>9:return "Acércate al animal antes de cazar."
 		var equipment=float(sim.s.districts.bag.weapons) if roaming else Craft.amount(sim,int(p.house),"weapons")
 		if p.energy<18 or equipment<1:return "Necesitas 18 de energía y una pieza de equipo en la mochila." if roaming else "Necesitas 18 de energía y una pieza de equipo del taller."
 		var kind=SPECIES[a.species]
 		if roaming and sim.Districts.bag_size(sim)-1+kind.food+kind.hide>sim.Caravan.capacity(sim.s.districts):return "La mochila no tiene espacio para esta caza. Vuelve al poblado o consume provisiones."
+		return ""
+	return "El animal ya no está aquí."
+
+static func hunt(sim,id: int) -> String:
+	var error=hunt_error(sim,id)
+	if not error.is_empty():return error
+	var p=sim.player();var roaming=sim.Districts.outside(sim);var animals=sim.visible_fauna().animals
+	for a in animals:
+		if int(a.id)!=id:continue
+		var kind=SPECIES[a.species]
 		p.energy-=18
 		if roaming:sim.s.districts.bag.weapons-=1;sim.s.districts.bag.food+=kind.food;sim.s.districts.bag.hides+=kind.hide
 		else:Craft.add(sim,int(p.house),"weapons",-1);Craft.add(sim,int(p.house),"food",kind.food);Craft.add(sim,int(p.house),"hides",kind.hide)

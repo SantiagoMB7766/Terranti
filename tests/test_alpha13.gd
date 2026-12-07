@@ -3,6 +3,8 @@ const Sim=preload("res://scripts/simulation.gd")
 const Clock=preload("res://scripts/game_clock.gd")
 const Planet=preload("res://scripts/planet.gd")
 const Dialogue=preload("res://scripts/social_dialogue.gd")
+const Language=preload("res://scripts/language.gd")
+const ForeignDialogue=preload("res://scripts/foreign_dialogue.gd")
 const Fauna=preload("res://scripts/fauna.gd")
 const Manual=preload("res://scripts/manual_work.gd")
 const Art=preload("res://scripts/building_art.gd")
@@ -17,6 +19,28 @@ func fresh(seed: int=59173):
  var sim=Sim.new();sim.create("Clan del Roble","Aren",{"skin":1,"hair":0,"style":0,"beard":0,"cloth":0},-3.7,40.4,1,seed);return sim
 func json_copy(value):return JSON.parse_string(JSON.stringify(value))
 func run():
+ check(Dialogue.intent("¿En qué época estamos?")=="history" and Dialogue.intent("What era are we in?")=="history","Historical questions recognized in Spanish and English")
+ var history_world=fresh();history_world.s.era=2;history_world.s.families[1].era=4
+ var local_resident=0;var rival_resident=0
+ for resident in history_world.s.agents:
+  if resident.id!=history_world.s.player and resident.house==1:local_resident=int(resident.id)
+  if resident.house==2:rival_resident=int(resident.id)
+ var local_history=history_world.chat(local_resident,"¿En qué época estamos?")
+ var rival_history=history_world.chat(rival_resident,"What era are we in?")
+ check(local_history.text=="Nuestro clan vive en la etapa: "+history_world.Civ.ERAS[2]+".","Local historical reply reads the resident clan era")
+ check(rival_history.text=="Nuestro clan vive en la etapa: "+history_world.Civ.ERAS[4]+".","Rival resident describes their own era rather than the player's")
+ Language.use("en")
+ check(Language.text(local_history.text)=="Our clan lives in the Neolithic.","Historical reply translates its actual era")
+ Language.use("es")
+
+ var foreign_info={"age":34,"family":{"parent":"Aran","second_parent":"Mira","partner":"Lina","children":["Nara"],"siblings":["Taro"]}}
+ check(ForeignDialogue.context_reply(foreign_info,"age",false,"Neolítico")=="Tengo 34 años." and ForeignDialogue.context_reply(foreign_info,"age",true,"Neolithic")=="I am 34 years old.","Foreign replies use the recorded age in both languages")
+ check(ForeignDialogue.context_reply(foreign_info,"history",true,"Neolithic")=="Our clan is in the Neolithic.","Foreign historical replies use the localized actual era")
+ var family_reply=ForeignDialogue.context_reply(foreign_info,"family",false,"Neolítico")
+ check("Aran, Mira" in family_reply and "Lina" in family_reply and "Nara" in family_reply and "Taro" in family_reply,"Foreign family replies include only recorded relations")
+ foreign_info.family={"parent":"","second_parent":"","partner":"","children":[],"siblings":[]}
+ check(ForeignDialogue.context_reply(foreign_info,"family",true,"Neolithic")=="I have no recorded family relationships here.","An empty census family does not invent relatives")
+ check(ForeignDialogue.context_reply(foreign_info,"unknown",false,"Neolítico").is_empty(),"Unsupported topics still use the existing fallback")
  var sim=fresh();var age=float(sim.player().age)
  Clock.advance(sim,Clock.DAY_SECONDS*7)
  check(Clock.day(sim)==7,"The weekly calendar boundary advances exactly seven days")
@@ -168,6 +192,23 @@ func run():
  var model_result=Dialogue.apply_model(offline,npc_id,"Sígueme",{"reply":"Hola","intent":"neutral","action":{"type":"none","job":""}})
  check(not model_result.has("error") and not offline.s.dialogue.orders.has(str(npc_id)),"Model response cannot double-apply native commands")
  check(offline.validate(json_copy(offline.s)),"Native conversation and outcomes remain save-compatible")
+ check(Dialogue.requested_action("Me dijeron: sígueme").type=="none" and Dialogue.requested_action("No quiero que me acompañes").type=="none","Reported speech and negation cannot execute embedded commands")
+ check(Dialogue.requested_action("¿Puedes acompañarme, por favor?").type=="follow" and Dialogue.requested_action("Could you walk with me please?").type=="follow","Polite bilingual requests are recognized")
+ var rng_before=offline.rng.state
+ offline.chat(npc_id,"Hola")
+ check(offline.rng.state==rng_before,"Greetings do not advance simulation RNG")
+ offline.chat(npc_id,"Háblame de tu familia")
+ var more=offline.chat(npc_id,"Cuéntame más")
+ check(more.intent=="followup" and not more.text.is_empty(),"A follow-up uses the preceding topic")
+ offline.chat(npc_id,"Sígueme")
+ var order_before=offline.s.dialogue.orders.duplicate(true)
+ offline.chat(npc_id,"Cuéntame más")
+ check(offline.s.dialogue.orders==order_before,"A follow-up cannot replay an action")
+ offline.s.dialogue.tensions[str(npc_id)]={"remaining":24.0,"cooldown":0.0}
+ var heir=offline.person(int(offline.s.heir))
+ if not heir.is_empty():
+  offline._succeed(heir,"Test")
+  check(offline.s.dialogue.orders.is_empty() and offline.s.dialogue.tensions.is_empty(),"Changing protagonist clears active orders and hostility")
  citizen.traits[0]=1;citizen.mood=15;citizen.x=sim.player().x+1;citizen.y=sim.player().y
  var trust=sim.relationship(id);var hp=float(sim.player().health)
  answer=sim.chat(id,"Eres un idiota")

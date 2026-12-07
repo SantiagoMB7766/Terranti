@@ -25,6 +25,24 @@ func run():
 	check(not sim.s.game_over and int(sim.s.player)==minor and int(sim.s.regent)>0,"A living minor child inherits under regency")
 	check(sim.validate(sim.s),"Regency is a valid saved state")
 	check(sim.attack().begins_with("Durante"),"A minor ruler cannot exploit combat immunity")
+	var former_regent=int(sim.s.regent)
+	sim.person(former_regent).health=0;sim._cleanup()
+	var new_regent=sim.person(int(sim.s.regent))
+	check(not new_regent.is_empty() and int(new_regent.id)!=former_regent and new_regent.health>0 and new_regent.age>=18 and int(new_regent.house)==int(sim.s.house),"A deceased regent is replaced by a real adult of the governing house")
+	var regency_reload=Sim.new()
+	check(regency_reload.restore(JSON.parse_string(JSON.stringify(sim.s))) and int(regency_reload.s.regent)==int(sim.s.regent),"Replacement regency survives a save roundtrip")
+	var stable_regent=int(sim.s.regent)
+	sim._reconcile_regency()
+	check(int(sim.s.regent)==stable_regent,"Repeated reconciliation preserves a valid regent")
+	sim.player().age=16;sim._reconcile_regency()
+	check(int(sim.s.regent)==0,"Coming of age ends regency")
+	sim.player().age=12
+	for adult in sim.s.agents:
+		if int(adult.house)==int(sim.s.house) and adult.age>=18:adult.age=15
+	var regency_population=sim.s.agents.size()
+	sim._reconcile_regency()
+	check(int(sim.s.regent)==0 and sim.s.agents.size()==regency_population,"No adult council member means no invented regent")
+
 	sim=fresh()
 	for id in sim.player().children:sim.person(int(id)).health=0
 	sim.player().health=0;sim._cleanup()
@@ -36,6 +54,91 @@ func run():
 	check(sim.s.exiled and int(sim.s.player)==former and not sim.can_govern(),"Voluntary renunciation preserves control of the same citizen")
 	sim.player().health=0;sim._cleanup()
 	check(sim.s.exiled and not sim.s.game_over and sim.player().parents.has(former),"Citizen lineage continues through a real child without receiving the crown")
+	check(int(sim.s.heir)==0 and int(sim.s.regent)==0,"A citizen without children does not retain their predecessor as heir or regent")
+	var civil_reload=Sim.new()
+	check(civil_reload.restore(JSON.parse_string(JSON.stringify(sim.s))) and civil_reload.s.exiled and int(civil_reload.s.player)==int(sim.s.player) and int(civil_reload.s.ruler)==int(sim.s.ruler),"Citizen succession preserves control and the independent ruler through a save")
+	sim=fresh()
+	var twins=sim.living_children(int(sim.s.player))
+	twins[0].age=18;twins[1].age=18;sim.s.heir=0
+	var older_id=mini(int(twins[0].id),int(twins[1].id))
+	check(int(sim.living_children(int(sim.s.player))[0].id)==older_id,"Equal-age heirs have a deterministic identity tie-break")
+	sim.s.heir=maxi(int(twins[0].id),int(twins[1].id))
+	check(int(sim.living_children(int(sim.s.player))[0].id)==int(sim.s.heir),"An explicitly designated child still takes priority")
+	var designated=sim.person(int(sim.s.heir));var next_generation=sim._person(int(designated.house),0,"Aprendiz",Vector2(20,25))
+	next_generation.parents=[designated.id];next_generation.generation=int(designated.generation)+1;next_generation.royal=true
+	designated.children.append(next_generation.id)
+	sim.renounce_crown()
+	var independent_ruler=int(sim.s.ruler);var world_seed=int(sim.s.seed);var inherited_id=int(next_generation.id)
+	sim.player().health=0;sim._cleanup()
+	check(int(sim.s.heir)==inherited_id and int(sim.s.ruler)==independent_ruler and int(sim.s.seed)==world_seed,"Citizen succession discovers the next real generation without changing the world or its ruler")
+	sim.player().health=0;sim._cleanup()
+	check(int(sim.s.player)==inherited_id and int(sim.s.heir)==0 and sim.s.exiled and not sim.s.game_over,"A second citizen succession continues the same dynasty without taking the crown")
+	# The designated heir must always refer to a living child after a family loss.
+	sim=fresh()
+	var original_heir=int(sim.s.heir)
+	var surviving_child=int(sim.living_children(int(sim.s.player))[1].id)
+	sim.person(original_heir).health=0;sim._cleanup()
+	check(int(sim.s.heir)==surviving_child and not sim.s.game_over,"The surviving child replaces a deceased designated heir")
+	sim.person(surviving_child).health=0;sim._cleanup()
+	check(int(sim.s.heir)==0 and not sim.s.game_over,"Losing all children clears the designation without ending a living protagonist's game")
+	# A later birth can restore the dynasty without inventing a replacement.
+	var birth_parent=sim.player();var birth_partner=sim.person(int(birth_parent.partner))
+	birth_parent.generation=3;birth_partner.generation=5
+	sim.generate_building("tent",17,17,1);sim.generate_building("tent",19,17,1)
+	sim.s.resources.food=100
+	var original_partner=int(birth_partner.partner);birth_partner.partner=0
+	var birth_rng=sim.rng.state
+	check(not sim._try_player_birth() and sim.rng.state==birth_rng,"A one-sided partnership cannot generate a child or consume a random draw")
+	birth_partner.partner=original_partner
+	birth_parent.last_birth=sim.s.month;birth_partner.last_birth=-60
+	check(not sim._try_player_birth() and sim.rng.state==birth_rng,"Both parents must satisfy the birth interval")
+	birth_parent.last_birth=-60
+	var born=false
+	for attempt in range(256):
+		if sim._try_player_birth():born=true;break
+	var newborn=sim.person(int(sim.s.heir))
+	check(born and not newborn.is_empty() and newborn.parents==[birth_parent.id,birth_partner.id] and int(newborn.generation)==6,"A new real child restores the heir and inherits the later parent generation")
+	check(born and sim.s.resources.food==94 and birth_partner.memories[0].text.begins_with("Nació"),"Birth consumes provisions once and is remembered by both parents")
+	check(not sim._try_player_birth(),"A second immediate birth is prevented")
+	# Relationship updates return the value actually committed, including capacity limits.
+	sim=fresh()
+	var bond_a=int(sim.s.agents[4].id);var bond_b=int(sim.s.agents[5].id)
+	check(sim._bond_change(bond_a,bond_b,150)==100 and sim.social_bond(bond_b,bond_a)==100,"Relationship update returns its clamped symmetric value")
+	check(sim._bond_change(bond_b,bond_a,-250)==-100 and sim.social_bond(bond_a,bond_b)==-100,"Negative relationship changes are clamped")
+	var bond_count=sim.s.bonds.size()
+	sim._bond_change(bond_a,bond_a,30)
+	check(sim.s.bonds.size()==bond_count,"Self relationships do not allocate a bond")
+	for index in range(2400-bond_count):sim.s.bonds["test:"+str(index)]=0.0
+	var other_bond=int(sim.s.agents[6].id)
+	check(sim._bond_change(bond_a,other_bond,20)==0 and sim.s.bonds.size()==2400,"A full relationship table refuses new links")
+	check(sim._bond_change(bond_a,bond_b,10)==-90,"Existing links still update when the table is full")
+	# Compare the linear maximum with a separately sorted eligible list.
+	sim=fresh()
+	var subject=sim.s.agents[4]
+	var candidates=sim.s.agents.slice(5,12)
+	subject.age=25;subject.partner=0
+	for i in range(candidates.size()):
+		var member=candidates[i]
+		member.age=20+i*3;member.partner=0
+		sim._bond_change(int(subject.id),int(member.id),float(i*13-30))
+	candidates[2].parents=[subject.id]
+	candidates[3].partner=int(candidates[4].id)
+	var eligible=[]
+	for member in candidates:
+		var gap=absf(float(subject.age)-float(member.age))
+		var bond=sim.social_bond(int(subject.id),int(member.id))
+		if member.partner==0 and member.house==subject.house and gap<=18 and bond>=-20 and not sim._close_kin(subject,member):
+			eligible.append({"id":int(member.id),"score":bond-gap*2.0})
+	eligible.sort_custom(func(a,b):return a.score>b.score or (a.score==b.score and a.id<b.id))
+	var before_rng=sim.rng.state
+	check(not eligible.is_empty() and int(sim._best_household_candidate(subject,candidates).id)==int(eligible[0].id),"Linear household selection matches the sorted eligible maximum")
+	check(sim.rng.state==before_rng,"Household selection does not consume simulation randomness")
+	check(sim._best_household_candidate(subject,[subject,candidates[2],candidates[3]]).is_empty(),"Self, relatives and partnered residents are excluded")
+	var first=candidates[0];var second=candidates[1]
+	first.age=25;second.age=25
+	for member in [first,second]:
+		sim._bond_change(int(subject.id),int(member.id),30.0-sim.social_bond(int(subject.id),int(member.id)))
+	check(int(sim._best_household_candidate(subject,[second,first]).id)==mini(int(first.id),int(second.id)),"Equal household scores use stable resident identity")
 	# Every stage is gated and reachable; the final stage supports paid repeat projects.
 	sim=fresh();sim.s.resources.knowledge=100000
 	Civ.month(sim);check(sim.s.era==0,"Knowledge alone cannot bypass time requirements")

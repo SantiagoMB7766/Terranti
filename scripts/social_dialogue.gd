@@ -53,11 +53,14 @@ static func intent(text: String) -> String:
 	if contains(t,["sorry","apologize","perdon","disculpa","disculpame","lo siento"]):return "apology"
 	if contains(t,["idiot","stupid","hate you","idiota","imbecil","inutil","gilipollas","cabron","te odio","te voy a matar","estupido"]):return "insult"
 	if contains(t,["thanks","thank you","well done","gracias","bien hecho","buen trabajo","te aprecio"]):return "praise"
-	if contains(t,["family","children","partner","familia","hijos","hijo","hija","pareja"]):return "family"
+	if contains(t,["family","children","partner","familia","hijos","hijo","hija","pareja","padres","hermanos","siblings","parents"]):return "family"
+	if contains(t,["edad","cuantos años","how old","age"]):return "age"
+	if contains(t,["salud","enfermo","enferma","cansado","cansada","health","ill","tired"]):return "health"
+	if contains(t,["recuerdas","recuerdos","recuerdo","remember","memories"]):return "memory"
 	if contains(t,["war","soldiers","army","guerra","soldados","ejercito","enemigos"]):return "war"
 	if contains(t,["food","hungry","hunger","comida","hambre","alimentos"]):return "food"
 	if contains(t,["tools","craft","herramientas","mineral","picar","cobre","bronce","hierro","fabricar"]):return "craft"
-	if contains(t,["progress","era","research","avanzar","etapa","progresar","investigar"]):return "history"
+	if contains(t,["progress","era","research","avanzar","etapa","epoca","periodo","progresar","investigar"]):return "history"
 	if contains(t,["work","job","help","trabajo","trabajas","trabajando","oficio","haces","ayudar","a que te dedicas"]):return "work"
 	if contains(t,["feel","worried","sientes","estas","preocupa","piensas"]):return "mood"
 	if contains(t,["hello","hi","hey","hola","buenas","saludos"]):return "greet"
@@ -66,15 +69,56 @@ static func intent(text: String) -> String:
 # Small bilingual command grammar. Only explicit requests can change the world.
 # Negation and ambiguous multi-intent messages never execute a command.
 static func requested_action(message: String) -> Dictionary:
-	var text=normalized(message)
+	var text=normalized(message).strip_edges()
 	var none={"type":"none","job":""}
-	if contains(text,["no","not","don't","dont","nunca","never","sin","without","pero","but","o","or"]):return none
-	var candidates=[]
-	for pair in [["follow",["sigueme","acompañame","ven conmigo","follow me","walk with me"]],["stop",["deja de seguirme","stop following me"]],["rest",["ve a descansar","descansa","go rest","take a rest"]],["share_food",["dame comida","comparte comida","give me food","share food"]],["join_party",["unete a mi grupo","viaja conmigo","join my party","travel with me"]],["leave_party",["deja el grupo","sal del grupo","leave the party"]],["ask_favor",["necesitas ayuda","puedo ayudarte","que necesitas","need help","can i help"]]]:
-		if contains(text,pair[1]):candidates.append({"type":pair[0],"job":""})
+	# Require a complete request, not a quoted or reported fragment.
+	# Polite prefixes and suffixes are optional but bounded.
+	for prefix in ["por favor ","please ","oye ","hey "]:
+		if text.begins_with(prefix):text=text.trim_prefix(prefix)
+	for suffix in [" por favor"," please"," gracias"," thank you"]:
+		if text.ends_with(suffix):text=text.trim_suffix(suffix)
+	if text.is_empty():return none
+	for pair in [
+		["follow",["sigueme","me sigues","acompañame","me acompañas","ven conmigo","puedes seguirme","puedes acompañarme","podrias acompañarme","follow me","can you follow me","walk with me","could you walk with me"]],
+		["stop",["deja de seguirme","vuelve a tu trabajo","stop following me","return to work"]],
+		["rest",["ve a descansar","descansa","puedes descansar","go rest","take a rest"]],
+		["share_food",["dame comida","comparte comida","me das comida","puedes darme comida","tienes algo de comer para mi","give me food","share food","can you give me food"]],
+		["join_party",["unete a mi grupo","viaja conmigo","quieres viajar conmigo","join my party","travel with me","would you travel with me"]],
+		["leave_party",["deja el grupo","sal del grupo","leave the party"]],
+		["ask_favor",["necesitas ayuda","puedo ayudarte","que necesitas","en que puedo ayudarte","need help","can i help","what do you need"]]]:
+		if text in pair[1]:return {"type":pair[0],"job":""}
 	for pair in [["wood",["corta madera","tala arboles","cut wood","chop wood"]],["stone",["extrae piedra","mine stone"]],["food",["recolecta comida","gather food"]],["hunt",["ve a cazar","go hunting"]],["fish",["ve a pescar","go fishing"]],["build",["ve a construir","go build"]],["research",["ve a investigar","go research"]]]:
-		if contains(text,pair[1]):candidates.append({"type":"work","job":pair[0]})
-	return candidates[0] if candidates.size()==1 else none
+		if text in pair[1]:return {"type":"work","job":pair[0]}
+	return none
+
+# Only the same protagonist's previous topic can resolve a short follow-up.
+# Never replay requests, insults, praise or apologies from the transcript.
+static func followup_topic(sim,id: int,message: String) -> String:
+	if normalized(message).strip_edges() not in ["y que mas","cuentame mas","dime mas","y eso","tell me more","what else","go on"]:return ""
+	var rows=sim.s.dialogue.threads.get(str(id),[])
+	for i in range(rows.size()-1,-1,-1):
+		var turn=rows[i]
+		if turn.who!="player" or int(turn.get("actor",sim.s.player))!=int(sim.s.player):continue
+		var topic=intent(str(turn.text))
+		if requested_action(str(turn.text)).type!="none":return ""
+		if topic in ["family","food","work","health","memory","mood"]:return topic
+		if normalized(str(turn.text)).strip_edges() not in ["y que mas","cuentame mas","dime mas","y eso","tell me more","what else","go on"]:return ""
+	return ""
+
+static func detail_reply(sim,a: Dictionary,topic: String) -> String:
+	match topic:
+		"family":
+			var names=[]
+			for child in sim.living_children(int(a.id)).slice(0,6):names.append(str(child.name))
+			return "No tengo hijos vivos." if names.is_empty() else "Mis hijos son: %s." % ", ".join(names)
+		"food":return "Somos %d habitantes y tenemos %d alimentos." % [sim._population_of(int(a.house)),int(sim.stock_for(int(a.house)).food)]
+		"work":return "Ahora mismo: %s. %s" % [str(a.task),str(a.reason)]
+		"health":return "Tengo %d de energía y %d de salud." % [int(a.energy),int(a.health)]
+		"memory":
+			if a.memories.size()>1:return "También recuerdo esto: %s" % str(a.memories[1].get("text",""))
+			return "No tengo otro recuerdo reciente que contarte."
+		"mood":return sim.citizen_opinion(int(a.id))
+	return ""
 
 static func append(sim,id: int,who: String,text: String):
 	ensure(sim);var key=str(id)
@@ -89,11 +133,13 @@ static func send(sim,id: int,text: String,meaning: String="") -> Dictionary:
 	if bool(sim.s.get("game_over",false)) or a.is_empty() or p.is_empty() or a.health<=0 or id==int(p.id) or text.is_empty():return {"error":"Elige una persona viva y escribe un mensaje."}
 	if sim.Planet.away(sim,id) or sim.Planet.away(sim,int(p.id)):return {"error":"Esa persona no está disponible para conversar."}
 	var key=str(id)
+	var followup=followup_topic(sim,id,text) if meaning.is_empty() else ""
 	append(sim,id,"player",text)
 	var kind=meaning if meaning in ["neutral","insult","apology","praise"] else intent(text);var reply="";var reaction=""
 	var trust=sim.relationship(id);var hostile=false
-	var action=requested_action(text) if meaning.is_empty() and kind not in ["insult","apology","praise"] else {"type":"none","job":""}
+	var action=requested_action(text) if meaning.is_empty() else {"type":"none","job":""}
 	if action.type!="none":kind="request"
+	elif not followup.is_empty():kind="followup"
 	match kind:
 		"insult":
 			sim._change_relationship(id,-12);sim.remember(a,p.name+" le insultó.",-8)
@@ -114,6 +160,11 @@ static func send(sim,id: int,text: String,meaning: String="") -> Dictionary:
 			var partner=sim.person(int(a.partner));reply=("Comparto mi hogar con "+partner.name+". " if not partner.is_empty() else "Ahora no comparto hogar con nadie. ")+"Tengo %d hijos vivos." % sim.living_children(id).size()
 		"food":reply="Quedan %d alimentos en nuestro almacén. " % int(sim.stock_for(int(a.house)).food)+("Necesito comer antes de seguir." if a.hunger>65 else "Mantén recolectores y cazadores; la agricultura se abre en el Neolítico.")
 		"work":reply="Trabajo como "+Civ.job_name(str(a.role),sim.era_for(int(a.house))).to_lower()+". "+str(a.reason)
+		"age":reply="Tengo %d años." % int(a.age)
+		"health":reply=detail_reply(sim,a,"health")
+		"memory":
+			reply="Recuerdo esto: %s" % str(a.memories[0].get("text","")) if not a.memories.is_empty() else "No tengo recuerdos recientes que contarte."
+		"followup":reply=detail_reply(sim,a,followup)
 		"mood":reply=sim.citizen_opinion(id)
 		"war":
 			var guards=0
@@ -121,8 +172,8 @@ static func send(sim,id: int,text: String,meaning: String="") -> Dictionary:
 				if member.house==a.house and member.health>0 and member.role=="Guardián":guards+=1
 			reply="Una guerra aparta trabajadores y consume provisiones. Nuestro clan tiene %d guardianes. Habla con el consejo antes de movilizarlos." % guards
 		"craft":reply="El banco de talla necesita sílex y madera. Un artesano reserva los materiales y trabaja junto al edificio. En Taller puedes ver qué falta; los metales requieren minero, combustible y fundición."
-		"history":reply="Abre Desarrollo para ver conocimiento, años y producción exigidos. No basta con acumular saber: cada transición tiene sus requisitos."
-		"greet":reply=["Hola, "+p.name+". ¿Qué necesitas saber?","Me alegra verte. ¿Hablamos del trabajo o de lo que ocurre en el clan?","Te escucho. Hoy estoy "+("preocupado por nuestras reservas." if a.hunger>50 else "ocupado con mi trabajo.")][sim.rng.randi_range(0,2)]
+		"history":reply="Nuestro clan vive en la etapa: %s." % Civ.ERAS[sim.era_for(int(a.house))]
+		"greet":reply=["Hola, "+p.name+". ¿Qué necesitas saber?","Me alegra verte. ¿Hablamos del trabajo o de lo que ocurre en el clan?","Te escucho. Hoy estoy "+("preocupado por nuestras reservas." if a.hunger>50 else "ocupado con mi trabajo.")][posmod(int((str(sim.s.seed)+":"+str(id)+":"+text+":"+str(sim.s.month)).hash()),3)]
 		"request":reply="Te he oído. Veamos qué puedo hacer."
 		_:
 			# Contextual replies, without pretending to understand arbitrary prose.
@@ -207,7 +258,7 @@ static func tick(sim,dt: float):
 	for key in sim.s.dialogue.tensions.keys():
 		var a=sim.person(int(key));var p=sim.player();var tension=sim.s.dialogue.tensions[key]
 		tension.remaining=maxf(0,tension.remaining-dt);tension.cooldown=maxf(0,tension.cooldown-dt)
-		if a.is_empty() or p.is_empty() or a.health<=0 or p.health<30 or a.age<16 or tension.remaining<=0:
+		if a.is_empty() or p.is_empty() or a.health<=0 or p.health<30 or a.age<16 or p.age<16 or tension.remaining<=0 or sim.Planet.away(sim,int(a.id)) or sim.Planet.away(sim,int(p.id)) or sim.is_detained(int(a.id)) or int(a.raid)>0:
 			sim.s.dialogue.tensions.erase(key);continue
 		a.task="Discutir";a.reason="Reacciona a los insultos que ha recibido.";a.next_think=sim.movement_time+1
 		if Vector2(a.x,a.y).distance_to(Vector2(p.x,p.y))<1.8:

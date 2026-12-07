@@ -30,6 +30,9 @@ func button_with_source(node,source: String) -> Button:
 		var found=button_with_source(child,source)
 		if found!=null:return found
 	return null
+func Language_text_absent(node,source: String) -> bool:
+	return not app.Language.text(source) in texts(node)
+
 func collect(node):
 	if node.has_meta("lang_text"):
 		var source=node.get_meta("lang_text").source
@@ -64,11 +67,39 @@ func run():
 			var tall=dimensions.y>dimensions.x
 			check(app.title_heading.horizontal_alignment==(HORIZONTAL_ALIGNMENT_CENTER if tall else HORIZONTAL_ALIGNMENT_LEFT),"Title alignment follows orientation "+locale+str(dimensions))
 			check(not tall or absf(app.title_panel.get_global_rect().get_center().x-app.get_global_rect().get_center().x)<3.0,"Portrait title card is centered "+locale+str(dimensions))
+			check(button_with_source(app.title_panel,"Nueva historia")!=null and button_with_source(app.title_panel,"Historias")!=null and button_with_source(app.title_panel,"Ajustes")!=null,"Title retains all entry points")
 			await capture("simple_title_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
 			app.sim.create("Clan del Roble","Aren",app.look,-3.7,40.4,1,20261125);app._play();app.paused=true;await settle()
-			check(app.bottom_buttons.size()==4 and not app.council_button.visible,"A new story has four primary actions "+locale+str(dimensions))
+			check(app.bottom_buttons.size()==4,"A new story has four primary actions "+locale+str(dimensions))
 			check(not app.resource_labels.knowledge.get_parent().get_parent().get_parent().visible,"Knowledge is hidden before the first steps "+locale+str(dimensions))
+			check(absf(app.nav_panel.get_global_rect().get_center().x-app.get_global_rect().get_center().x)<3.0 and app.nav_panel.size.x<=620.5,"Floating navigation is centered and bounded")
 			await capture("simple_village_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			app._menu();await settle();app.Language.refresh(app)
+			check(button_with_source(app.modal,"Volver al juego")!=null and button_with_source(app.modal,"Guardar y continuar")!=null,"Pause menu retains immediate resume and save")
+			await capture("minimal_pause_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			app._close_dialog();app.paused=true
+			app._open_tab("Más");await settle();app.Language.refresh(app)
+			check(button_with_source(app.side,"Habitantes y oficios")!=null and button_with_source(app.side,"Ajustes")!=null,"More menu exposes resident and settings navigation")
+			check(Language_text_absent(app.side,"EXPLORACIÓN"),"Locked exploration does not leave an empty section")
+			await capture("minimal_more_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			app._hide_context()
+			var npc_id=int(app.sim.s.agents[4].id)
+			app.preferences.values.local_external=false
+			app._chat(npc_id);await settle()
+			var chat_input=app.modal.find_child("ChatInput",true,false)
+			check(chat_input is LineEdit and chat_input.editable,"Native chat input is available without Ollama")
+			if chat_input is LineEdit:
+				chat_input.text="¿En qué trabajas?" if locale=="es" else "What is your job?"
+				chat_input.text_submitted.emit(chat_input.text)
+				await settle()
+				var transcript=app.sim.s.dialogue.threads.get(str(npc_id),[])
+				check(transcript.size()==2 and transcript.back().who=="npc" and chat_input.text.is_empty(),"Native chat sends and renders a single completed exchange")
+				chat_input.text="Cuéntame más" if locale=="es" else "Tell me more"
+				button_with_source(app.modal,"Enviar").pressed.emit()
+				await settle()
+				check(app.sim.s.dialogue.threads[str(npc_id)].size()==4,"Send button completes a second exchange")
+			await capture("native_chat_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			app._close_dialog();app.paused=true;await settle()
 			var player=app.sim.player();var origin=Vector2(player.x,player.y)
 			player.x=20.5;player.y=24.2;app.world.camera=Vector2(20.5,24.0);app.world.follow=false
 			await settle()
@@ -145,7 +176,13 @@ func run():
 			check(app.world.clock==background_clock,"Background world animation work stops while modal is open")
 			check(app.modal.size.x<=dimensions.x and app.modal.size.y<=dimensions.y,"Language and local-model settings fit "+locale+str(dimensions))
 			if locale=="en":collect(app)
-			await capture("simple_settings_%s_%dx%d" % [locale,dimensions.x,dimensions.y]);app._close_dialog()
+			await capture("simple_settings_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
+			var conversation_settings=button_with_source(app.modal,"Configurar conversaciones")
+			check(conversation_settings!=null and conversation_settings.get_global_rect().position.y<100,"Conversation configuration is visible at the top of settings")
+			if conversation_settings!=null:conversation_settings.pressed.emit()
+			await settle();app.Language.refresh(app)
+			check(button_with_source(app.modal,"Buscar modelos instalados")!=null and button_with_source(app.modal,"Preparar y probar modelo")!=null,"Dedicated AI settings retain model discovery and preparation")
+			await capture("minimal_ai_settings_%s_%dx%d" % [locale,dimensions.x,dimensions.y]);app._close_dialog()
 			check(not app.world.background_idle,"Closing the modal resumes normal world rendering "+locale+str(dimensions))
 			# Use the real journey and census instead of fake interface records.
 			app._notify("Aviso de la historia anterior")
@@ -207,8 +244,20 @@ func run():
 			check(face is TextureRect and face.texture!=null,"Foreign dialogue has the same resident identity header")
 			check(button_with_source(app.modal,"Cerrar conversación")!=null,"Closing conversation is distinct from returning to resident card")
 			var profile=app.ForeignDialogue.profile(app.sim,id)
+			var lean_profile=app.ForeignDialogue.profile(app.sim,id,false,false)
+			check(lean_profile.family.is_empty() and not profile.family.is_empty(),"Unrelated native dialogue can omit genealogy")
+			var without_family=profile.duplicate();without_family.erase("family");lean_profile.erase("family")
+			check(lean_profile==without_family,"Lean profiles preserve all non-family context")
 			var age_line="%d años · %s" % [int(profile.age),profile.clan]
 			check(age_line in texts(app.modal) if locale=="es" else app.Language.text(age_line) in texts(app.modal) and app.Language.text(age_line)!=age_line,"Foreign resident age is translated with original clan name")
+			var foreign_input=app.modal.find_child("ChatInput",true,false)
+			if foreign_input is LineEdit:
+				var prior=app.ForeignDialogue.history(app.sim,id).size()
+				foreign_input.text="Hola" if locale=="es" else "Hello"
+				foreign_input.text_submitted.emit(foreign_input.text)
+				await settle()
+				check(app.ForeignDialogue.history(app.sim,id).size()==mini(prior+2,8) and foreign_input.text.is_empty(),"Foreign native chat sends without a local model")
+			else:check(false,"Foreign chat input exists")
 			await capture("foreign_chat_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
 			app._modal_back();await settle()
 			check(is_instance_valid(app.modal) and app.modal.find_child("ForeignPortrait",true,false)!=null,"Back restores foreign resident card")

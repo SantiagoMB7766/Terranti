@@ -31,11 +31,17 @@ const WorldMap = preload("res://scripts/world_map.gd")
 const WorldView = preload("res://scripts/world_view.gd")
 const SettlementLayout=preload("res://scripts/settlement_layout.gd")
 const SettlementPreview=preload("res://scripts/settlement_preview.gd")
-const GOLD = Color("f0ce85")
-const TEXT = Color("eee7d6")
-const MUTED = Color("bdc4b5")
-const PANEL = Color("24352e")
-const BG = Color("182922")
+const GOLD = Color("e6c58e")
+const TEXT = Color("f0ede5")
+const MUTED = Color("aebbb4")
+const PANEL = Color("202c29")
+const BG = Color("151e1c")
+# Shared, immutable button styles. Do not mutate a style after assignment.
+var primary_normal: StyleBoxFlat
+var primary_hover: StyleBoxFlat
+var primary_pressed: StyleBoxFlat
+var dock_active: StyleBoxFlat
+var dock_inactive: StyleBoxFlat
 var sim = Sim.new()
 var shell: Control
 var title_layout: VBoxContainer
@@ -62,7 +68,6 @@ var side: VBoxContainer
 var hud: Label
 var clock_label: Label
 var pause_button: Button
-var council_button: Button
 var current_tab = "Pueblo"
 var selected = 0
 var paused = false
@@ -83,7 +88,6 @@ var bottom_buttons={}
 var resource_labels={}
 var portrait_hud: TextureRect
 var player_status: Label
-var hud_hint: Label
 var guide_panel: PanelContainer
 var guide_text: Label
 var guide_progress: Label
@@ -104,7 +108,6 @@ var header_column: VBoxContainer
 var resource_row: HBoxContainer
 var nav_panel: PanelContainer
 var nav_grid: GridContainer
-var hint_panel: PanelContainer
 var touch_bar: HBoxContainer
 var save_status: Label
 var compact_layout=false
@@ -113,10 +116,8 @@ var creator_map_panel: PanelContainer
 var creator_right: PanelContainer
 var creator_form_scroll: ScrollContainer
 var last_save_text=""
-var focus_was_running=false
 var alert_kind=""
 var alert_button: Button
-var profile_stamp=""
 var profile_expanded=false
 var context_history=[]
 var modal_history=[]
@@ -131,9 +132,10 @@ func _ready():
 	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 	preferences.load_settings()
 	Language.use(str(preferences.values.language))
-	# This policy is temporary, for alpha testing only.
-	smoke_mode=smoke_mode or "--smoke-ui" in OS.get_cmdline_user_args()
-	var fresh_start=smoke_mode or "--keep-saves" in OS.get_cmdline_user_args() or Save.reset_playtest()
+	# Preserve stories on ordinary launches, including every exported build.
+	var args=OS.get_cmdline_user_args()
+	smoke_mode=smoke_mode or "--smoke-ui" in args
+	var fresh_start=not Save.playtest_reset_requested(args,smoke_mode,OS.has_feature("editor")) or Save.reset_playtest()
 	
 	Engine.max_fps=30 if preferences.values.eco else 60
 	get_tree().root.content_scale_factor=1.13 if preferences.values.large_text else 1.0
@@ -145,13 +147,18 @@ func _ready():
 	theme_asset.default_font=preload("res://assets/body.ttf")
 	theme_asset.default_font_size=16
 	for type in ["Button","OptionButton","LineEdit"]:
-		theme_asset.set_stylebox("normal",type,_style(Color("34493d"),Color("607261"),3))
-		theme_asset.set_stylebox("hover",type,_style(Color("506440"),GOLD.darkened(0.3),7))
-		theme_asset.set_stylebox("pressed",type,_style(Color("263c2d"),GOLD,7))
+		theme_asset.set_stylebox("normal",type,_style(Color("2c3b35"),Color("3b4b42"),8))
+		theme_asset.set_stylebox("hover",type,_style(Color("394940"),Color("768476"),8))
+		theme_asset.set_stylebox("pressed",type,_style(Color("1d2b25"),GOLD.darkened(0.3),8))
 		theme_asset.set_color("font_color",type,TEXT)
 		theme_asset.set_color("font_hover_color",type,GOLD)
 		theme_asset.set_stylebox("focus",type,_style(Color(0,0,0,0),GOLD,3))
-	theme_asset.set_stylebox("panel","PanelContainer",_style(PANEL,Color("617363"),4))
+	theme_asset.set_stylebox("panel","PanelContainer",_style(PANEL,Color("394a43"),12))
+	primary_normal=_style(Color("ddbb80"),Color("ddbb80"),9)
+	primary_hover=_style(Color("f0d39f"),Color("f0d39f"),9)
+	primary_pressed=_style(Color("bfa16c"),Color("bfa16c"),9)
+	dock_active=_style(Color("465b46"),GOLD,9)
+	dock_inactive=_style(Color("2b3a34"),Color("2b3a34"),9)
 	theme_asset.set_stylebox("disabled","Button",_style(Color("29352b"),Color("435141"),7))
 	theme_asset.set_color("font_disabled_color","Button",Color("a2a799"))
 	theme_asset.set_stylebox("background","ProgressBar",_style(Color("182820"),Color("4d6149"),4))
@@ -255,8 +262,10 @@ func _button(parent, text: String, callback: Callable, primary: bool = false) ->
 		button.autowrap_mode=TextServer.AUTOWRAP_OFF;button.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	if primary:
-		button.add_theme_stylebox_override("normal",_style(Color("cfa65d"),Color("f4d48e"),7));button.add_theme_color_override("font_color",Color("253124"))
-		button.add_theme_stylebox_override("hover",_style(Color("e5c37b"),Color("fff0b5"),7));button.add_theme_color_override("font_hover_color",Color("253124"))
+		button.add_theme_stylebox_override("normal",primary_normal)
+		button.add_theme_stylebox_override("hover",primary_hover)
+		button.add_theme_stylebox_override("pressed",primary_pressed)
+		for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:button.add_theme_color_override(state,Color("202b24"))
 	button.alignment=HORIZONTAL_ALIGNMENT_CENTER
 	button.pressed.connect(callback);parent.add_child(button);return button
 
@@ -277,32 +286,35 @@ func _main_menu():
 	for key in ["margin_left","margin_right","margin_top","margin_bottom"]:margins.add_theme_constant_override(key,32)
 	shell.add_child(margins)
 	var scroll=ScrollContainer.new();scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;margins.add_child(scroll)
-	var layout=_vbox(scroll,14);layout.size_flags_horizontal=Control.SIZE_EXPAND_FILL;layout.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	var layout=_vbox(scroll,10);layout.size_flags_horizontal=Control.SIZE_EXPAND_FILL;layout.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	title_layout=layout
-	title_heading=_label(layout,"TERRANTI",48,GOLD,true)
-	title_tagline=_paragraph(layout,"Tu pueblo. Su lugar en la historia.",17,TEXT)
-	var spacer=Control.new();spacer.custom_minimum_size.y=24;layout.add_child(spacer)
-	var panel=PanelContainer.new();panel.custom_minimum_size.x=300;panel.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
+	title_heading=_label(layout,"TERRANTI",60,GOLD,true)
+	title_tagline=_paragraph(layout,"Tu pueblo. Su lugar en la historia.",19,TEXT)
+	var spacer=Control.new();spacer.custom_minimum_size.y=22;layout.add_child(spacer)
+	var panel=PanelContainer.new();panel.custom_minimum_size.x=400;panel.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
 	title_panel=panel
-	panel.add_theme_stylebox_override("panel",_style(Color("e4dcc2"),Color("958465"),3));layout.add_child(panel)
+	panel.add_theme_stylebox_override("panel",_style(Color("202c29"),Color("43554b"),16));layout.add_child(panel)
 	var margin=MarginContainer.new()
-	for key in ["margin_left","margin_right","margin_top","margin_bottom"]:margin.add_theme_constant_override(key,18)
+	for key in ["margin_left","margin_right","margin_top","margin_bottom"]:margin.add_theme_constant_override(key,20)
 	panel.add_child(margin)
 	var col=_vbox(margin,10)
+	_label(col,"Tu historia",14,MUTED)
 	var latest_slot=0;var latest_date=-1
 	for slot in [1,2,3]:
 		var info=Save.slot_summary(sim,slot)
 		if not info.is_empty() and int(info.saved_at)>latest_date:latest_date=int(info.saved_at);latest_slot=slot
 	if latest_slot>0:
 		var selected_slot=latest_slot
-		_button(col,"Continuar",func():_continue_slot(selected_slot),true)
-	_button(col,"Nueva historia",_creator,latest_slot==0)
+		var resume=_button(col,"Continuar",func():_continue_slot(selected_slot),true);resume.custom_minimum_size.y=56
+	var start=_button(col,"Nueva historia",_creator,latest_slot==0);start.custom_minimum_size.y=56
+	_button(col,"Historias",_save_browser)
+	col.add_child(HSeparator.new())
 	var row=_hbox(col,8)
-	_button(row,"Historias",_save_browser);_button(row,"Ajustes",_settings);_button(row,"Salir",func():get_tree().quit())
+	for button in [_button(row,"Ajustes",_settings),_button(row,"Salir",func():get_tree().quit())]:button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	var languages=_hbox(col,8);languages.alignment=BoxContainer.ALIGNMENT_CENTER
 	for entry in [["es","Español"],["en","English"]]:
 		var code=str(entry[0]);var button=_button(languages,entry[1],func():_language(code));button.custom_minimum_size=Vector2(100,34);button.disabled=code==Language.locale
-	var version=_label(col,"Alfa 0.21 · Las partidas se borran al reiniciar" if not smoke_mode and "--keep-saves" not in OS.get_cmdline_user_args() else "Alfa 0.21",11,Color("564d3c"));version.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	var version=_label(col,"Alfa 0.21 · Las partidas se borran al reiniciar" if Save.playtest_reset_requested(OS.get_cmdline_user_args(),smoke_mode,OS.has_feature("editor")) else "Alfa 0.21",11,MUTED);version.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;version.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	_responsive_title()
 	Language.refresh(self)
 
@@ -347,7 +359,7 @@ func _show_help():
 func _help_topic(index: int):
 	var topic=Guide.TOPICS[index];var content=_dialog(topic[0],600)
 	_paragraph(content,topic[0],24,GOLD,true);_paragraph(content,topic[1],17,TEXT)
-	if str(topic[2])=="Ajustes":_button(content,"Configurar conversaciones",_settings,true)
+	if str(topic[2])=="Ajustes":_button(content,"Configurar conversaciones",_ai_settings,true)
 	elif mode=="play":
 		var open=_button(content,"Abrir "+str(topic[2]),func():_close_dialog();_open_tab(str(topic[2])),true)
 		open.disabled=not Journey.available(sim,str(topic[2]),bool(preferences.values.advanced))
@@ -538,7 +550,7 @@ func _icon_button(parent, title: String, key: String, callback: Callable, vertic
 
 func _resource_chip(parent, key: String, title: String):
 	var chip=PanelContainer.new();chip.size_flags_horizontal=Control.SIZE_EXPAND_FILL;parent.add_child(chip)
-	chip.add_theme_stylebox_override("panel",_style(Color("202f26"),Color("63734f"),7))
+	chip.add_theme_stylebox_override("panel",_style(Color("2b3932"),Color("2b3932"),8))
 	var row=_hbox(chip,5)
 	var image=TextureRect.new();image.texture=_icon(key);image.custom_minimum_size=Vector2(29,29);image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;row.add_child(image)
 	var col=_vbox(row,0);col.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -585,16 +597,19 @@ func _play():
 	var menu_button=_button(header,"Menú",_menu);menu_button.custom_minimum_size=Vector2(62,42);menu_button.add_theme_font_size_override("font_size",12)
 	# Bottom dock; gameplay remains visible behind every overlay.
 	var dock=PanelContainer.new();shell.add_child(dock);nav_panel=dock
+	dock.add_theme_stylebox_override("panel",_style(Color("202c29"),Color("46564b"),14))
 	var nav=GridContainer.new();nav.columns=4;nav.add_theme_constant_override("h_separation",5);nav.add_theme_constant_override("v_separation",4);dock.add_child(nav);nav_grid=nav
 	for entry in [["Pueblo","home"],["Vida","life"],["Construir","build"],["Más","knowledge"]]:
 		var tab=entry[0]
-		bottom_buttons[tab]=_icon_button(nav,tab,entry[1],func():_open_tab(tab),true)
-	council_button=Button.new();shell.add_child(council_button);council_button.hide()
+		bottom_buttons[tab]=_icon_button(nav,tab,entry[1],func():_open_tab(tab),false)
+		bottom_buttons[tab].size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		bottom_buttons[tab].alignment=HORIZONTAL_ALIGNMENT_CENTER
+		bottom_buttons[tab].add_theme_constant_override("icon_max_width",24)
 	bottom_buttons["Construir"].tooltip_text="Construir (B)";bottom_buttons["Pueblo"].tooltip_text="Poblado (Tab)"
 	# Drawer lives outside the layout of the world and is closed initially.
 	context_panel=PanelContainer.new();shell.add_child(context_panel);_dock(context_panel,1,0,1,1,Vector4(-368,96,-12,-106))
-	var drawer_style=_style(Color("24352e"),Color("958465"),12)
-	drawer_style.set_border_width_all(2)
+	var drawer_style=_style(PANEL,Color("46564b"),14)
+	drawer_style.set_border_width_all(1)
 	drawer_style.content_margin_left=14;drawer_style.content_margin_right=14
 	drawer_style.content_margin_top=12;drawer_style.content_margin_bottom=10
 	context_panel.add_theme_stylebox_override("panel",drawer_style)
@@ -606,9 +621,6 @@ func _play():
 	context_scroll=ScrollContainer.new();context_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;context_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;right.add_child(context_scroll)
 	side=VBoxContainer.new();side.size_flags_horizontal=Control.SIZE_EXPAND_FILL;side.add_theme_constant_override("separation",8);context_scroll.add_child(side)
 	context_panel.hide()
-	var hint=PanelContainer.new();shell.add_child(hint);hint_panel=hint
-	hint.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	hud_hint=_paragraph(hint,"Pulsa en el terreno para caminar.\nSelecciona una persona o un edificio.",12,TEXT);hud_hint.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	guide_panel=PanelContainer.new();shell.add_child(guide_panel);_dock(guide_panel,0,0,0,0,Vector4(12,316,248,450))
 	var guide_col=_vbox(guide_panel,5)
 	var guide_header=_hbox(guide_col,4)
@@ -681,7 +693,7 @@ func _update_tab_styles():
 	for tab in bottom_buttons:
 		var active=is_instance_valid(context_panel) and context_panel.visible and selected==0 and selected_building==0 and selected_resource.is_empty() and current_tab==tab
 		var button=bottom_buttons[tab]
-		button.add_theme_stylebox_override("normal",_style(Color("637348") if active else Color("384e39"),GOLD if active else Color("71835a"),7))
+		button.add_theme_stylebox_override("normal",dock_active if active else dock_inactive)
 
 func _hide_context():
 	if not is_instance_valid(context_panel):return
@@ -931,13 +943,6 @@ func _refresh_hud():
 	if Districts.outside(sim) and is_instance_valid(save_status):save_status.text="%d raciones · C: mochila" % int(sim.s.districts.bag.food)
 	if is_instance_valid(alert_button):_refresh_alert()
 	_refresh_guide()
-	council_button.text="Consejo !" if not sim.s.pending.is_empty() and sim.can_govern() else "Consejo"
-	if not world.placing.is_empty():hud_hint.text="Construcción activa.\nPulsa en verde · Esc cancela."
-	elif paused:hud_hint.text="Simulación en pausa.\nPulsa P para continuar."
-	elif sim.incoming_raiders()>0:hud_hint.text="¡Alerta! %d guerreros enemigos marchan hacia el poblado. Abre Ejército." % sim.incoming_raiders()
-	elif Districts.Visit.active(sim):hud_hint.text="Selecciona habitantes para comerciar · C: regreso." if Districts.Visit.arrived(sim) else "Viaje en curso · El tiempo debe avanzar."
-	elif Districts.outside(sim):hud_hint.text="Explora los bordes · C: mochila.\nRecoge materiales y vuelve al poblado."
-	else:hud_hint.text="Clic: caminar o seleccionar.\nRueda: zoom · botón derecho: cámara."
 
 func _refresh_side(keep_scroll: bool=true):
 	if mode!="play" or not is_instance_valid(side) or not context_panel.visible:return
@@ -1273,7 +1278,7 @@ func _neighbors_panel():
 			_button(side,"Enviar provisiones · 10 alimentos",func():_notify(sim.diplomatic_gift(target));_refresh_side())
 			_button(side,"Declarar guerra · 15 alimentos",func():_war_confirmation(target))
 
-func _dialog(title: String, width: int = 540) -> VBoxContainer:
+func _dialog(title: String, width: int = 540,height: int=560) -> VBoxContainer:
 	if is_instance_valid(modal):
 		modal.hide();modal_history.append(modal)
 		if modal_history.size()>8:modal_history.pop_front().queue_free()
@@ -1282,7 +1287,7 @@ func _dialog(title: String, width: int = 540) -> VBoxContainer:
 	if mode=="play" and is_instance_valid(world):world.set_background_idle(true)
 	modal=Window.new();modal.title=title
 	var available=Vector2i(get_viewport_rect().size)-Vector2i(24,24)
-	modal.size=Vector2i(mini(width,available.x),mini(560,available.y));modal.min_size=Vector2i(mini(380,available.x),mini(260,available.y));modal.transient=true;modal.exclusive=true
+	modal.size=Vector2i(mini(width,available.x),mini(height,available.y));modal.min_size=Vector2i(mini(380,available.x),mini(260,available.y));modal.transient=true;modal.exclusive=true
 	modal.wrap_controls=false
 	add_child(modal)
 	var margin=MarginContainer.new();margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1345,20 +1350,22 @@ func _war_confirmation(house: int):
 
 
 func _menu():
-	var content=_dialog("Partida")
-	_label(content,"Partida en pausa",25,TEXT,true)
-	if Journey.available(sim,"Mundo",bool(preferences.values.advanced)):_button(content,"Mundo y exploración",func():_close_dialog();_planet())
-	var eco=CheckButton.new();eco.text="Modo ahorro (30 FPS)";eco.button_pressed=Engine.max_fps==30;eco.toggled.connect(func(on):preferences.set_value("eco",on);Engine.max_fps=30 if on else 60);content.add_child(eco)
-	_button(content,"Ajustes de pantalla y accesibilidad",_settings)
-	_button(content,"Guardados y recuperación",_save_browser)
-	_button(content,"Controles y ayuda",func():_close_dialog();_show_help())
+	var content=_dialog("Partida",500,650)
+	_label(content,"Partida en pausa",26,TEXT,true)
+	_paragraph(content,sim.s.clan+" · "+Sim.ERAS[int(sim.s.era)],14,MUTED)
+	_button(content,"Volver al juego",_close_dialog,true)
 	_button(content,"Guardar y continuar",func():
 		if _save():_close_dialog())
+	_section(content,"Juego")
+	_button(content,"Ajustes",_settings)
+	_button(content,"Controles y ayuda",func():_close_dialog();_show_help())
+	if Journey.available(sim,"Mundo",bool(preferences.values.advanced)):_button(content,"Mundo y exploración",func():_close_dialog();_planet())
+	_section(content,"Historias")
+	_button(content,"Guardados y recuperación",_save_browser)
 	_button(content,"Volver al menú principal",func():
 		if _save():_close_dialog();_main_menu())
 	_button(content,"Cerrar el juego",func():
 		if _save():get_tree().quit())
-	_button(content,"Volver",_close_dialog)
 
 func _save(quiet: bool=false) -> bool:
 	if sim.s.is_empty() or smoke_mode:return false
@@ -1474,9 +1481,10 @@ func _relayout():
 # Resizing never rebuilds the menu or reloads saved-game summaries.
 func _responsive_title():
 	var vertical_layout=size.y>size.x
-	title_layout.alignment=BoxContainer.ALIGNMENT_CENTER if vertical_layout else BoxContainer.ALIGNMENT_BEGIN
+	title_layout.alignment=BoxContainer.ALIGNMENT_CENTER
 	title_panel.size_flags_horizontal=Control.SIZE_SHRINK_CENTER if vertical_layout else Control.SIZE_SHRINK_BEGIN
-	title_panel.custom_minimum_size.x=minf(480.0,maxf(0.0,size.x-64.0)) if vertical_layout else 300.0
+	title_panel.custom_minimum_size.x=minf(400.0,maxf(0.0,size.x-64.0))
+	title_heading.add_theme_font_size_override("font_size",48 if vertical_layout else 60)
 	title_heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER if vertical_layout else HORIZONTAL_ALIGNMENT_LEFT
 	title_tagline.horizontal_alignment=title_heading.horizontal_alignment
 
@@ -1490,15 +1498,17 @@ func _responsive_creator():
 func _responsive_play():
 	compact_layout=size.x<1000
 	var top_height=136.0 if compact_layout else 76.0
-	var dock_height=124.0 if compact_layout else 74.0
-	nav_grid.columns=2 if compact_layout else 4
+	var two_rows=size.x<560
+	var dock_height=124.0 if two_rows else 74.0
+	nav_grid.columns=2 if two_rows else 4
 	if compact_layout and resource_row.get_parent()==header_row:
 		header_row.remove_child(resource_row);header_column.add_child(resource_row)
 	elif not compact_layout and resource_row.get_parent()!=header_row:
 		header_column.remove_child(resource_row);header_row.add_child(resource_row);header_row.move_child(resource_row,1)
 	for button in nav_grid.get_children():button.custom_minimum_size=Vector2(44,48)
 	_dock(header_panel,0,0,1,0,Vector4(10,8,-10,top_height))
-	_dock(nav_panel,0,1,1,1,Vector4(10,-dock_height,-10,-10))
+	var dock_width=minf(620.0,size.x-20.0)
+	_dock(nav_panel,0.5,1,0.5,1,Vector4(-dock_width*0.5,-dock_height,dock_width*0.5,-10))
 	# Portrait uses a bottom sheet; landscape retains a side drawer.
 	# Leave the top of the world visible and never cover the primary dock.
 	var portrait_layout=size.y>size.x
@@ -1513,8 +1523,6 @@ func _responsive_play():
 	world.reduced_motion=preferences.values.reduced_motion
 	world.minimap_top=top_height+16
 	world.minimap_visible=false
-	_dock(hint_panel,0,0,0,0,Vector4(12,top_height+160,246,top_height+220))
-	hint_panel.visible=false
 	var guide_top=top_height+12
 	_dock(guide_panel,0,0,0,0,Vector4(12,guide_top,282,guide_top+132))
 	guide_panel.visible=bool(sim.s.get("tutorial",true)) and not (compact_layout and context_panel.visible)
@@ -1537,14 +1545,17 @@ func _toggle_fullscreen():
 	if DisplayServer.get_name()!="headless":DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if enabled else DisplayServer.WINDOW_MODE_WINDOWED)
 
 func _settings():
-	var content=_dialog("Ajustes",560)
-	_paragraph(content,"A tu manera",28,GOLD)
+	var content=_dialog("Ajustes",560,650)
+	_button(content,"Configurar conversaciones",_ai_settings,true)
+	_section(content,"Idioma")
 	var languages=_hbox(content,8)
 	for entry in [["es","Español"],["en","English"]]:
 		var code=str(entry[0]);_button(languages,entry[1],func():_language(code))
-	var options=[["advanced","Mostrar todas las opciones"],["eco","Ahorrar energía · 30 FPS"],["large_text","Texto e interfaz más grandes"],["touch_controls","Mostrar controles táctiles"],["reduced_motion","Reducir animaciones"],["auto_pause","Pausar al cambiar de aplicación"]]
+	var options=[["eco","Ahorrar energía · 30 FPS"],["large_text","Texto e interfaz más grandes"],["reduced_motion","Reducir animaciones"],["touch_controls","Mostrar controles táctiles"],["auto_pause","Pausar al cambiar de aplicación"],["advanced","Mostrar todas las opciones"]]
+	_section(content,"Pantalla y rendimiento")
 	for option in options:
 		var key=option[0]
+		if key=="touch_controls":_section(content,"Controles y partida")
 		var check=CheckButton.new();check.text=option[1];check.custom_minimum_size.y=44;check.button_pressed=preferences.values[key]
 		check.toggled.connect(func(enabled):
 			preferences.set_value(key,enabled)
@@ -1554,19 +1565,26 @@ func _settings():
 		content.add_child(check)
 	_button(content,"Alternar pantalla completa · F11",_toggle_fullscreen)
 	_paragraph(content,"En pantalla táctil: toca para seleccionar o caminar; arrastra para mover el mapa y separa dos dedos para ampliar. Con mando: palanca izquierda para caminar, X para hablar y Start para abrir el menú.",14)
-	_section(content,"Conversaciones")
+	_button(content,"Listo",_close_dialog)
+
+func _ai_settings():
+	var content=_dialog("Conversaciones",560,650)
 	_paragraph(content,"La IA integrada responde sin descargas ni esperas de red. Ollama es opcional, para lenguaje más libre.",14)
 	var external=CheckButton.new();external.text="Usar Ollama (opcional)";external.button_pressed=bool(preferences.values.local_external);content.add_child(external)
 	external.toggled.connect(func(enabled):preferences.set_value("local_external",enabled))
 	_paragraph(content,"Si Ollama tarda más de 6 segundos al conversar, se usa la respuesta integrada. Prepara el modelo aquí antes de jugar.",13,MUTED)
 	var model=LineEdit.new();model.text=str(preferences.values.local_model);model.placeholder_text="Nombre del modelo local instalado";model.custom_minimum_size=Vector2(230,44);content.add_child(model)
-	model.text_changed.connect(func(value):preferences.set_value("local_model",value.strip_edges().left(100)))
+	# Commit a typed model name on completion, not one disk write per letter.
+	model.max_length=100
+	var commit_model=func():preferences.set_value("local_model",model.text.strip_edges())
+	model.text_submitted.connect(func(_value):commit_model.call())
+	model.focus_exited.connect(commit_model)
 	var compact_model=CheckButton.new();compact_model.text="Reducir retención del modelo local";compact_model.custom_minimum_size.y=44
 	compact_model.button_pressed=bool(preferences.values.local_low_memory)
 	compact_model.toggled.connect(func(enabled):preferences.set_value("local_low_memory",enabled))
 	content.add_child(compact_model)
 	_paragraph(content,"Reduce el historial enviado y libera antes el modelo de la memoria. Puede aumentar la espera al volver a conversar.",13,MUTED)
-	var model_status=_paragraph(content,"",13)
+	var model_status=_paragraph(content,"Modelo en pausa temporal; puedes volver a probarlo aquí." if Narrator.cooldown_remaining(model.text)>0 else "",13)
 	var model_test={"request":null}
 	var choose=OptionButton.new();choose.custom_minimum_size.y=44;choose.hide();content.add_child(choose)
 	choose.item_selected.connect(func(index):model.text=choose.get_item_text(index);preferences.set_value("local_model",model.text))
@@ -1594,6 +1612,7 @@ func _settings():
 	prepare_button.pressed.connect(func():
 		if is_instance_valid(model_test.request):return
 		var chosen=model.text.strip_edges()
+		commit_model.call()
 		if chosen.is_empty():model_status.text="Selecciona un modelo en Ajustes.";return
 		var window=modal;var narrator=Narrator.new();narrator.low_memory=bool(preferences.values.local_low_memory);add_child(narrator);model_test.request=narrator
 		prepare_button.disabled=true;detect_button.disabled=true;model.editable=false;choose.disabled=true;cancel_test.show()
@@ -1604,12 +1623,13 @@ func _settings():
 		var ok=await narrator.prepare(chosen)
 		if is_instance_valid(window):window.visibility_changed.disconnect(on_hide)
 		var detail=narrator.timing_text() if ok else narrator.last_error
+		Narrator.note_result(chosen,ok,narrator.last_error)
 		model_test.request=null;narrator.queue_free()
 		if not is_instance_valid(window):return
 		prepare_button.disabled=false;detect_button.disabled=false;model.editable=true;choose.disabled=false;cancel_test.hide()
 		if not window.visible or window!=modal:return
 		model_status.text=("Modelo preparado. " if ok else "")+detail;Language.refresh(self))
-	_button(content,"Listo",_close_dialog,true)
+	_button(content,"Listo",func():commit_model.call();_close_dialog(),true)
 
 func _save_browser():
 	var content=_dialog("Mis historias",590)
@@ -1865,13 +1885,7 @@ func _exit_to(direction: Vector2i):
 	if paused:_notify("Reanuda el juego para emprender el camino.");return
 	var error=Districts.departure_error(sim)
 	if not error.is_empty():_notify(error);return
-	var p=sim.player();var best=Vector2(-1,-1);var distance=INF
-	var grid=sim.player_nav();var origin=Vector2i(Vector2(p.x,p.y).floor())
-	for n in range(44 if direction.x!=0 else 64):
-		var cell=Vector2i(0 if direction.x<0 else 63,n) if direction.x!=0 else Vector2i(n,0 if direction.y<0 else 43)
-		if not sim.player_walkable(Vector2(cell)):continue
-		var path=grid.get_id_path(origin,cell)
-		if (not path.is_empty() or cell==origin) and path.size()<distance:distance=path.size();best=Vector2(cell)+Vector2(0.5,0.5)
+	var best=Manual.border_target(sim,direction)
 	if best.x<0:_notify("No hay un sendero transitable hasta ese borde. Prueba otra salida.");return
 	if _walk_to(best):pending_exit=direction
 
@@ -1912,15 +1926,21 @@ func _districts(preferred: Vector2i=Vector2i.ZERO):
 	_button(content,"Seguir caminando",_close_dialog,true)
 
 func _more_panel():
-	if Journey.available(sim,"Mundo",bool(preferences.values.advanced)):_button(side,"Explorar",func():_planet(),true)
-	if Journey.available(sim,"Familia",bool(preferences.values.advanced)):_button(side,"Familia",func():_open_tab("Familia"))
-	if (Journey.stage(sim)>=4 or preferences.values.advanced) and not sim.s.pending.is_empty():_button(side,"Consejo",_council)
-	_paragraph(side,"Tu comunidad",23,GOLD,true)
-	for entry in [["Civilización","Desarrollo histórico"],["Ejército","Guardia y campañas"],["Servicios","Cuidados y justicia"],["Historia","Crónica del linaje"]]:
+	var advanced=bool(preferences.values.advanced)
+	var can_world=Journey.available(sim,"Mundo",advanced)
+	var can_districts=Journey.available(sim,"Comarcas",advanced)
+	if can_world or can_districts:_section(side,"Exploración")
+	if can_world:_button(side,"Explorar",_planet,true)
+	if can_districts:_button(side,"Mochila y caminos",_districts)
+	_section(side,"Tu comunidad")
+	for entry in [["Habitantes","Habitantes y oficios"],["Economía","Economía"],["Familia","Familia"],["Taller","Taller"],["Civilización","Desarrollo histórico"],["Investigación","Investigación"],["Vecinos","Vecinos"],["Ejército","Guardia y campañas"],["Servicios","Cuidados y justicia"],["Historia","Crónica del linaje"]]:
 		var tab=str(entry[0])
-		if Journey.available(sim,tab,bool(preferences.values.advanced)):_button(side,str(entry[1]),func():_open_tab(tab))
-	_button(side,"Cómo avanzar · cuaderno",_show_help,true)
+		if Journey.available(sim,tab,advanced):_button(side,str(entry[1]),func():_open_tab(tab))
+	if (Journey.stage(sim)>=4 or advanced) and not sim.s.pending.is_empty():_button(side,"Consejo",_council)
+	_section(side,"Ayuda")
+	_button(side,"Cómo avanzar · cuaderno",_show_help)
 	_button(side,"Centrar mi personaje · F",_center_player)
+	_button(side,"Ajustes",_settings)
 
 func _planet(code: String=""):
 	Guide.mark(sim,"Mundo")
@@ -2154,17 +2174,47 @@ func _foreign_resident(id: int):
 				_paragraph(content,quote.error,13,MUTED)
 	_button(content,"Seguir caminando",_close_dialog)
 
+func _chat_history(parent) -> VBoxContainer:
+	var scroll=ScrollContainer.new();scroll.name="ChatHistoryScroll";scroll.custom_minimum_size.y=148
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;parent.add_child(scroll)
+	var history=_vbox(scroll,6);history.name="ChatHistory";history.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	return history
+
+func _chat_scroll_end(history):
+	if not is_instance_valid(history):return
+	var scroll=history.get_parent()
+	if not is_instance_valid(scroll):return
+	await get_tree().process_frame
+	if is_instance_valid(scroll):scroll.scroll_vertical=int(scroll.get_v_scroll_bar().max_value)
+
+func _chat_suggestions(parent,input: LineEdit,foreign: bool=false):
+	var choices=HFlowContainer.new();parent.add_child(choices)
+	for prompt in (["¿En qué trabajas?","¿Cómo va la comida?","Háblame de tu familia"] if foreign else ["¿Cómo estás?","¿En qué trabajas?","¿Puedo ayudarte?"]):
+		var question=str(prompt)
+		_button(choices,question,func():
+			if input.editable:
+				input.text=Language.text(question);input.grab_focus();input.caret_column=input.text.length())
+
+func _selected_chat_model() -> String:
+	var name_value=str(preferences.values.local_model).strip_edges().left(100)
+	return name_value if preferences.values.local_external and Narrator.cooldown_remaining(name_value)==0 else ""
+
+func _model_fallback_hint() -> String:
+	if preferences.values.local_external and Narrator.cooldown_remaining(str(preferences.values.local_model))>0:
+		return Language.text("IA integrada · Ollama en pausa temporal")
+	return ""
+
 func _foreign_chat(id: int):
 	var error=Districts.Visit.conversation_error(sim,id)
 	if not error.is_empty():_notify(error);return
 	var profile=ForeignDialogue.profile(sim,id)
 	var content=_dialog("Conversación · "+str(profile.name),620)
 	_foreign_identity_header(content,Districts.Visit.resident(sim,id),profile)
-	var history=_vbox(content,8)
+	var history=_chat_history(content)
 	var status=_paragraph(content,"",14)
-	var input=LineEdit.new();input.placeholder_text="Escribe a "+str(profile.name)+"…";input.max_length=300;content.add_child(input)
+	var input=LineEdit.new();input.name="ChatInput";input.placeholder_text="Escribe a "+str(profile.name)+"…";input.max_length=300;content.add_child(input)
+	_chat_suggestions(content,input,true)
 	var send=_button(content,"Enviar",func():pass,true)
-	var model=str(preferences.values.local_model) if preferences.values.local_external else ""
 	var pending={"request":null,"started":0}
 	var cancel=_button(content,"Cancelar espera",func():
 		if is_instance_valid(pending.request):pending.request.abort())
@@ -2177,13 +2227,15 @@ func _foreign_chat(id: int):
 		for turn in ForeignDialogue.history(sim,id):
 			var bubble=PanelContainer.new();history.add_child(bubble);bubble.add_theme_stylebox_override("panel",_style(Color("31453b") if turn.who=="player" else Color("1b2d27"),Color("526451"),3))
 			var column=_vbox(bubble,2);_label(column,turn.speaker,12,GOLD);_paragraph(column,turn.text,16,TEXT)
+		_chat_scroll_end(history)
 	render.call()
 	var submit=func():
 		var message=input.text.strip_edges()
 		if message.is_empty() or send.disabled:return
+		var model=_selected_chat_model()
 		if model.is_empty():
 			if ForeignDialogue.record(sim,id,message,ForeignDialogue.quick_reply(sim,id,message)):
-				input.clear();autosave_dirty=true;status.text="";render.call();input.grab_focus()
+				input.clear();autosave_dirty=true;status.text=_model_fallback_hint();render.call();input.grab_focus()
 			else:status.text=Language.text("Ese habitante no está aquí.")
 			return
 		var session=sim;var actor=int(sim.s.player);var window=modal;var v=Districts.Visit.state(sim);var destination=str(v.target);var clan_index=int(v.clan)
@@ -2196,6 +2248,7 @@ func _foreign_chat(id: int):
 		var reply=await narrator.converse_foreign(model,ForeignDialogue.profile(sim,id),turns)
 		if is_instance_valid(window):window.visibility_changed.disconnect(on_hide)
 		var detail=narrator.last_error;pending.request=null;narrator.queue_free()
+		Narrator.note_result(model,not reply.is_empty(),detail)
 		if not is_instance_valid(window) or session!=sim or int(sim.s.player)!=actor:return
 		timer.stop();send.disabled=false;input.editable=true;cancel.hide()
 		if window!=modal or not window.visible:status.text=Language.text("Petición cancelada.");return
@@ -2205,7 +2258,7 @@ func _foreign_chat(id: int):
 		var current=Districts.Visit.state(sim)
 		if current.get("target")!=destination or int(current.get("clan",-1))!=clan_index or not ForeignDialogue.record(sim,id,message,reply):
 			status.text=Language.text("Ese habitante no está aquí.");return
-		input.clear();autosave_dirty=true;status.text="";render.call();input.grab_focus()
+		input.clear();autosave_dirty=true;status.text=_model_fallback_hint();render.call();input.grab_focus()
 	send.pressed.connect(submit);input.text_submitted.connect(func(_text):submit.call())
 	_button(content,"Cerrar conversación",_close_dialog);input.grab_focus()
 
@@ -2283,9 +2336,10 @@ func _chat(id: int):
 	var face=TextureRect.new();face.texture=Portrait.texture(a.look,a.id==sim.s.ruler,a.age<16,0,sim.era_for(int(a.house)),str(a.role));face.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST;face.custom_minimum_size=Vector2(48,64);face.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;face.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;portrait_row.add_child(face)
 	var identity=_vbox(portrait_row,2);identity.size_flags_horizontal=Control.SIZE_EXPAND_FILL;_label(identity,a.name,24,GOLD,true);_paragraph(identity,Civ.job_name(a.role,sim.era_for(int(a.house))),14)
 	var personal=_paragraph(content,"",14,MUTED)
-	var history=_vbox(content,8)
+	var history=_chat_history(content)
 	var status=_paragraph(content,"Habla con naturalidad. Sus respuestas dependen de su carácter y de vuestra relación.",14)
-	var input=LineEdit.new();input.placeholder_text="Escribe a "+a.name+"…";input.max_length=300;input.custom_minimum_size=Vector2(230,46);content.add_child(input)
+	var input=LineEdit.new();input.name="ChatInput";input.placeholder_text="Escribe a "+a.name+"…";input.max_length=300;input.custom_minimum_size=Vector2(230,46);content.add_child(input)
+	_chat_suggestions(content,input)
 	var send=_button(content,"Enviar",func():pass,true)
 	var pending={"request":null,"started":0}
 	var cancel=_button(content,"Cancelar espera",func():
@@ -2307,14 +2361,15 @@ func _chat(id: int):
 			var bubble=PanelContainer.new();history.add_child(bubble);bubble.add_theme_stylebox_override("panel",_style(Color("31453b") if turn.who=="player" else Color("1b2d27"),Color("526451"),3))
 			var column=_vbox(bubble,2);_label(column,str(turn.get("speaker",sim.player().name if turn.who=="player" else a.name)),12,GOLD);_paragraph(column,turn.text,16,TEXT)
 			if not str(turn.get("outcome","")).is_empty():_paragraph(column,Language.text("Resultado: ")+Language.text(str(turn.outcome)),13,GOLD)
+		_chat_scroll_end(history)
 	render.call()
 	var submit=func():
 		if input.text.strip_edges().is_empty() or send.disabled:return
-		var message=input.text;input.clear();var model=str(preferences.values.local_model) if preferences.values.local_external else "";var answer={}
+		var message=input.text;input.clear();var model=_selected_chat_model();var answer={}
 		if model.is_empty():
 			answer=sim.chat(id,message)
-			if answer.has("error"):status.text=answer.error;return
-			status.text=answer.action if not answer.action.is_empty() else answer.reaction
+			if answer.has("error"):status.text=answer.error;input.text=message;return
+			status.text=answer.reaction
 		else:
 			send.disabled=true;input.editable=false;input.text=message;cancel.show();status.text=Language.text("Esperando al modelo local… %d s" % 0)
 			var window=modal;var session=sim;var actor=int(sim.s.player)
@@ -2326,6 +2381,7 @@ func _chat(id: int):
 			var value=await narrator.converse(model,Dialogue.context(sim,id),turns)
 			if is_instance_valid(window):window.visibility_changed.disconnect(on_hide)
 			var detail=narrator.last_error;pending.request=null;narrator.queue_free()
+			Narrator.note_result(model,not value.is_empty(),detail)
 			if not is_instance_valid(window) or session!=sim or int(sim.s.player)!=actor:return
 			timer.stop();send.disabled=false;input.editable=true;cancel.hide()
 			if window!=modal or not window.visible:
@@ -2334,18 +2390,17 @@ func _chat(id: int):
 			input.clear()
 			answer=sim.chat(id,message) if value.is_empty() else Dialogue.apply_model(sim,id,message,value)
 			if answer.has("error"):status.text=answer.error;input.text=message;return
-			status.text=answer.action if not answer.action.is_empty() else answer.reaction
+			status.text=answer.reaction
+		if status.text.is_empty():status.text=_model_fallback_hint()
 		autosave_dirty=true;render.call();Language.refresh(self);input.grab_focus()
 	send.pressed.connect(submit);input.text_submitted.connect(func(_text):submit.call())
 	_button(content,"Volver",_close_dialog);input.grab_focus()
 
 func _find_hunt():
-	var p=sim.player();var chosen_animal={};var distance=INF
-	for animal in sim.visible_fauna().animals:
-		var d=Vector2(p.x,p.y).distance_squared_to(Vector2(animal.x,animal.y))
-		if d<distance:distance=d;chosen_animal=animal
-	if chosen_animal.is_empty():_notify("No hay animales visibles en esta zona.");return
-	_animal_card(int(chosen_animal.id))
+	if sim.visible_fauna().animals.is_empty():_notify("No hay animales visibles en esta zona.");return
+	var plan=Fauna.approach(sim)
+	if plan.is_empty():_notify("No hay animales accesibles desde aquí.");return
+	_animal_card(int(plan.id))
 
 func _animal_card(id: int):
 	for animal in sim.visible_fauna().animals:
@@ -2355,20 +2410,32 @@ func _animal_card(id: int):
 		_label(content,info.name,25,GOLD,true)
 		var icon=TextureRect.new();icon.texture=Fauna.texture(animal.species);icon.texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST;icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.custom_minimum_size=Vector2(128,96);icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;content.add_child(icon)
 		_paragraph(content,"Especie de esta región y fase. La caza necesita estar a tres casillas, 18 de energía y una pieza de equipo fabricada. Aporta %d alimentos y %d pieles." % [info.food,info.hide],16,TEXT)
-		_button(content,"Acercarme",func():_close_dialog();_walk_to(Vector2(animal.x,animal.y)))
+		_button(content,"Acercarme",func():
+			_close_dialog()
+			var plan=Fauna.approach(sim,id)
+			if plan.is_empty():_notify("No hay animales accesibles desde aquí.");return
+			_walk_to(plan.point))
+		var hunt_error=Fauna.hunt_error(sim,id,false)
 		var hunt=func():
 			_close_dialog()
-			if _walk_to(Vector2(animal.x,animal.y)):pending_hunt=id
-		_button(content,"Acercarse y cazar",hunt,true)
+			var error=Fauna.hunt_error(sim,id,false)
+			if not error.is_empty():_notify(error);return
+			if Fauna.hunt_error(sim,id).is_empty():_notify(Fauna.hunt(sim,id));_refresh_hud();return
+			var plan=Fauna.approach(sim,id)
+			if plan.is_empty():_notify("No hay animales accesibles desde aquí.");return
+			if _walk_to(plan.point):pending_hunt=id
+		var hunt_button=_button(content,"Acercarse y cazar",hunt,true)
+		hunt_button.disabled=not hunt_error.is_empty()
+		if hunt_button.disabled:_paragraph(content,hunt_error,13,MUTED)
 		if animal.species in Fauna.DOMESTICABLE and not Districts.outside(sim):
 			_paragraph(content,"Domesticación: 3 de grano, 20 de energía y un turno de trabajo. El animal pasa al rebaño.",14,TEXT)
 			var error=Fauna.tame_error(sim,id,false)
 			var tame_button=_button(content,"Acercarse y domesticar",func():
 				_close_dialog()
 				if Fauna.tame_error(sim,id).is_empty():_notify(Fauna.tame(sim,id));_refresh_hud();return
-				var access=_resource_access(Vector2(animal.x,animal.y))
-				if access.x<0:_notify("No hay un acceso seguro a ese recurso.");return
-				if _walk_to(access):pending_tame=id)
+				var plan=Fauna.approach(sim,id)
+				if plan.is_empty():_notify("No hay animales accesibles desde aquí.");return
+				if _walk_to(plan.point):pending_tame=id)
 			tame_button.disabled=not error.is_empty()
 			if tame_button.disabled:_paragraph(content,error,13,MUTED)
 		_button(content,"Dejarlo en paz",_close_dialog)

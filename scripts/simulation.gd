@@ -223,7 +223,7 @@ func guide_count() -> int:
 	return count
 
 func settlement_report() -> Dictionary:
-	var residents=0;var adults=0;var guards=0;var hungry=0;var builders=0;var works=0
+	var residents=0;var adults=0;var guards=0;var hungry=0;var builders=0;var works=0;var homes=0
 	for a in s.agents:
 		if a.house!=s.house or a.health<=0:continue
 		residents+=1
@@ -232,8 +232,10 @@ func settlement_report() -> Dictionary:
 		if a.hunger>=65:hungry+=1
 		if a.role=="Constructor" and a.age>=16:builders+=1
 	for b in s.buildings:
-		if b.house==s.house and b.progress<1:works+=1
-	return {"residents":residents,"adults":adults,"guards":guards,"hungry":hungry,"builders":builders,"works":works,"capacity":8+_built_count("tent",int(s.house))*8}
+		if b.house!=s.house:continue
+		if b.progress<1:works+=1
+		elif b.kind=="tent":homes+=1
+	return {"residents":residents,"adults":adults,"guards":guards,"hungry":hungry,"builders":builders,"works":works,"capacity":8+homes*8}
 
 func objective_description() -> String:
 	if s.get("completed_objectives",[]).size()>=5:return "Todas las metas iniciales completadas"
@@ -523,10 +525,12 @@ func _decide(a: Dictionary):
 	if a.id == s.player or bool(s.get("game_over",false)) or Planet.away(self,int(a.id)): return
 	var options = Society.options(self,a)+Craft.options(self,a)+Dialogue.options(self,a)
 	var mind=Mind.ensure(a,int(s.month))
-	var h = home(int(s.house)) if s.exiled and int(a.house)==int(player().house) else home(int(a.house))
-	var own = int(a.house)==int(s.house)
-	var war = relation(int(a.house)).get("status", "peace") == "war" if not own else false
-	var stock=s.resources if own or (s.exiled and a.house==player().house) else _rival_stock(int(a.house))
+	var house=int(a.house)
+	var own=house==int(s.house)
+	var former_house=bool(s.exiled) and house==int(player().house)
+	var h=home(int(s.house) if former_house else house)
+	var war=relation(house).get("status","peace")=="war" if not own else false
+	var stock=s.resources if own or former_house else _rival_stock(house)
 	var rest_pos=Vector2(a.x,a.y) if int(a.raid)>0 or war else h
 	var threat=_nearest_threat(a,6.0)
 	if not threat.is_empty():
@@ -554,11 +558,16 @@ func _decide(a: Dictionary):
 		if float(a.get("morale",75))<22:destination=h
 		options.append({"task":"Vigilar","value":70 if int(a.raid)>0 else 55,"why":"Marcha hacia un poblado rival." if int(a.raid)>0 else "Protege el poblado y sus caminos.","pos":destination})
 	else:
+		var origin=Vector2(a.x,a.y)
 		var build_pos=Vector2(-1,-1)
 		var farm_pos=Vector2(-1,-1)
+		var nearest_build=INF
 		for site in s.buildings:
-			if site.house!=a.house:continue
-			if site.progress<1 and (build_pos.x<0 or Vector2(a.x,a.y).distance_squared_to(Vector2(site.x+0.5,site.y+0.5))<Vector2(a.x,a.y).distance_squared_to(build_pos)):build_pos=Vector2(site.x+0.5,site.y+0.5)
+			if int(site.house)!=house:continue
+			if site.progress<1:
+				var point=Vector2(site.x+0.5,site.y+0.5)
+				var distance=origin.distance_squared_to(point)
+				if distance<nearest_build:nearest_build=distance;build_pos=point
 			if site.kind=="farm" and site.progress>=1 and farm_pos.x<0:farm_pos=Vector2(site.x+0.5,site.y+0.5)
 		var jobs = [{"task":"Recolectar","role":"Recolector","resource":"food","pos":h+Vector2(-4,3)}, {"task":"Cortar madera","role":"Leñador","resource":"wood","pos":_resource(a,1)}, {"task":"Extraer piedra","role":"Cantero","resource":"stone","pos":_resource(a,2)}, {"task":"Cultivar","role":"Agricultor","resource":"food","pos":farm_pos}, {"task":"Investigar","role":"Sabio","resource":"knowledge","pos":h}, {"task":"Construir","role":"Constructor","resource":"wood","pos":build_pos}]
 		var population=_population_of(int(a.house))
@@ -567,7 +576,7 @@ func _decide(a: Dictionary):
 			if job.task=="Cultivar" and Civ.era_for(self,int(a.house))<2:continue
 			var score=Mind.job_score(a,job,stock,population)
 			if own and ((s.civilization.focus=="subsistence" and job.resource=="food") or (s.civilization.focus=="society" and job.resource=="knowledge")):score+=6
-			options.append({"task":job.task,"value":score-minf(18.0,Vector2(a.x,a.y).distance_to(job.pos)*0.65),"why":Mind.job_reason(a,job,stock),"pos":job.pos})
+			options.append({"task":job.task,"value":score-minf(18.0,origin.distance_to(job.pos)*0.65),"why":Mind.job_reason(a,job,stock),"pos":job.pos})
 	options.sort_custom(func(x,y):return x.value>y.value)
 	a.thoughts=[]
 	for option in options.slice(0,3): a.thoughts.append({"task":option.task,"value":roundi(option.value)})
@@ -684,8 +693,8 @@ func move_player(direction: Vector2, dt: float):
 	var exit=Vector2i(-1,0) if end.x<0 else Vector2i(1,0) if end.x>=W else Vector2i(0,-1) if end.y<0 else Vector2i(0,1) if end.y>=H else Vector2i.ZERO
 	if exit!=Vector2i.ZERO:
 		# A held direction crosses once; the opposite edge is safely inside the next area.
-		var before=Districts.current(self);var message=Districts.cross(self,exit)
-		if Districts.current(self)!=before:s.last_work_message=message
+		var before=Districts.current(self);Districts.cross(self,exit)
+		if Districts.current(self)!=before and not Districts.outside(self):s.last_work_message="Has vuelto al poblado."
 	if start.distance_squared_to(Vector2(p.x,p.y))>0.0001:guide_mark(GUIDE_WALK)
 
 func is_road(pos: Vector2) -> bool:
@@ -764,21 +773,7 @@ func month():
 	if s.month%12==0:
 		_consider_arrivals()
 		_form_households()
-	# The family grows under physical and social conditions rather than a player editor.
-	var population=0
-	for citizen in s.agents:
-		if citizen.house==s.house or (s.exiled and citizen.house==player().house):population+=1
-	if s.agents.size()<90 and population<8+_built_count("tent",int(s.house))*8:
-		var p=player()
-		if not p.is_empty():
-			var partner=person(int(p.partner))
-			if not Planet.away(self,int(p.id)) and not partner.is_empty() and not Planet.away(self,int(partner.id)) and partner.health>0 and p.health>0 and p.age>=18 and partner.age>=18 and p.age<55 and partner.age<48 and s.month-partner.last_birth>30 and s.resources.food>55 and rng.randf()<0.08:
-				var child=_person(int(p.house),0,"Aprendiz",home(int(s.house))+Vector2(1,1))
-				child.parents=[p.id,partner.id];child.generation=p.generation+1;child.royal=true
-				child.look.skin=p.look.skin if rng.randf()<0.5 else partner.look.skin
-				p.children.append(child.id);partner.children.append(child.id);partner.last_birth=s.month;p.last_birth=s.month
-				for i in range(4):child.traits[i]=clampf((p.traits[i]+partner.traits[i])*0.5+rng.randf_range(-0.1,0.1),0,1)
-				s.stats.births+=1;s.resources.food-=6;remember(p,"Nació "+child.name+".",10);log_event("Nace "+child.name+" en tu familia.","family")
+	_try_player_birth()
 	_rival_month()
 	_update_clan_councils()
 	Frontiers.month(self)
@@ -792,7 +787,7 @@ func month():
 		if rel.status=="war":rel.grievance=minf(100,float(rel.grievance)+1)
 	if bool(s.economy.auto_jobs) and can_govern():_auto_jobs()
 	Civ.month(self);Fauna.month(self)
-	if player().age>=16:s.regent=0
+	_reconcile_regency()
 	if can_govern() and s.month>=s.next_event and s.pending.is_empty(): _create_dilemma()
 	_expire_requests()
 	if s.month%12==0:
@@ -820,6 +815,30 @@ func month():
 	_record_economy()
 	s.rng=str(rng.state)
 
+# A child is an actual resident, not a generated succession fallback.
+func _try_player_birth() -> bool:
+	var p=player()
+	if p.is_empty() or p.health<=0 or p.age<18 or p.age>=55 or Planet.away(self,int(p.id)):return false
+	var partner=person(int(p.partner))
+	if partner.is_empty() or partner.health<=0 or partner.age<18 or partner.age>=48 or Planet.away(self,int(partner.id)):return false
+	if int(partner.partner)!=int(p.id) or int(partner.id)==int(p.id) or _close_kin(p,partner):return false
+	if s.month-maxi(int(p.last_birth),int(partner.last_birth))<=30 or s.resources.food<=55 or s.agents.size()>=90:return false
+	var population=0
+	var player_house=int(p.house) if s.exiled else int(s.house)
+	for citizen in s.agents:
+		if citizen.house==s.house or citizen.house==player_house:population+=1
+	if population>=8+_built_count("tent",int(s.house))*8 or rng.randf()>=0.08:return false
+	var child=_person(int(p.house),0,"Aprendiz",home(int(s.house))+Vector2(1,1))
+	child.parents=[p.id,partner.id];child.generation=maxi(int(p.generation),int(partner.generation))+1;child.royal=true
+	child.look.skin=p.look.skin if rng.randf()<0.5 else partner.look.skin
+	p.children.append(child.id);partner.children.append(child.id);partner.last_birth=s.month;p.last_birth=s.month
+	for i in range(4):child.traits[i]=clampf((p.traits[i]+partner.traits[i])*0.5+rng.randf_range(-0.1,0.1),0,1)
+	s.stats.births+=1;s.resources.food-=6
+	remember(p,"Nació "+child.name+".",10);remember(partner,"Nació "+child.name+".",8)
+	_update_dynastic_heir()
+	log_event("Nace "+child.name+" en tu familia.","family")
+	return true
+
 func _depose(challenger: Dictionary):
 	var former=player()
 	var old_house=int(s.house)
@@ -840,31 +859,32 @@ func _depose(challenger: Dictionary):
 	for a in s.agents:
 		if a.raid==old_house:a.raid=int(s.house);a.next_think=0
 	s.families[challenger.house-1].leader=challenger.id
-	s.exiled=true;s.support=8.0;s.legitimacy=42.0;s.personal_food=10.0;s.last_job=-1;s.pending={}
+	s.exiled=true;s.support=8.0;s.legitimacy=42.0;s.personal_food=10.0;s.last_job=-1;s.pending={};s.regent=0
 	s.chapter+=1
 	log_event("El consejo derroca a "+former.name+". "+challenger.name+" ocupa el trono. Ahora controlas al antiguo gobernante como ciudadano.","politics")
 
 func _form_households():
 	# Partnerships emerge once a year. Close family cannot pair with one another.
 	var adults=[]
+	var adults_by_house={}
 	for a in s.agents:
 		if a.age>=18.0-0.00001 and a.age<50 and a.health>0 and not Planet.away(self,int(a.id)):
 			var partner=person(int(a.partner))
-			if partner.is_empty() or partner.health<=0:a.partner=0;adults.append(a)
+			if partner.is_empty() or partner.health<=0:
+				a.partner=0;adults.append(a)
+				var house=int(a.house)
+				if not adults_by_house.has(house):adults_by_house[house]=[]
+				adults_by_house[house].append(a)
 	adults.sort_custom(func(a,b):return a.id!=b.id and (a.id==s.player or (b.id!=s.player and a.age<b.age)))
 	for a in adults:
 		if a.partner!=0:continue
-		var candidates=adults.duplicate()
-		candidates.sort_custom(func(x,y):return _household_score(a,x)>_household_score(a,y))
-		for b in candidates:
-			if b.partner!=0 or a.id==b.id or a.house!=b.house or absf(a.age-b.age)>18:continue
-			if _close_kin(a,b) or social_bond(int(a.id),int(b.id))< -20:continue
-			_pair(a,b)
-			break
+		var candidate=_best_household_candidate(a,adults_by_house[int(a.house)])
+		if not candidate.is_empty():_pair(a,candidate)
 	# A small stream of families keeps the settlement alive between reigns.
 	var population=0
+	var player_house=int(player().house) if s.exiled else int(s.house)
 	for a in s.agents:
-		if a.house==s.house or (s.exiled and a.house==player().house):population+=1
+		if a.house==s.house or a.house==player_house:population+=1
 	if population>=8+_built_count("tent",int(s.house))*8 or s.resources.food<75 or s.agents.size()>=90:return
 	for a in s.agents.duplicate():
 		if a.house!=s.house or a.partner==0 or a.age<19 or a.age>48 or a.id==s.player or a.health<=0 or Planet.away(self,int(a.id)):continue
@@ -892,13 +912,16 @@ func remember(a: Dictionary, text: String, mood: float = 0):
 
 func _cleanup():
 	for key in s.get("districts",{}).get("party",{}).keys():
-		if person(int(key)).is_empty() or person(int(key)).health<=0:s.districts.party.erase(key)
+		var companion=person(int(key))
+		if companion.is_empty() or companion.health<=0:s.districts.party.erase(key)
 	if bool(s.get("game_over",false)):return
 	var dead=[]
 	for a in s.agents:
 		if a.health<=0:dead.append(a)
 	var absent_ruler=false
+	var heir_lost=false
 	for a in dead:
+		if int(a.id)==int(s.heir):heir_lost=true
 		Craft.cancel(self,int(a.id))
 		s.stats.deaths+=1
 		s.memorial.push_front({"name":a.name,"age":int(a.age),"month":s.month,"house":a.house})
@@ -928,13 +951,14 @@ func _cleanup():
 			else:
 				_succeed(successor,"Tras la muerte de "+a.name+", su descendiente "+successor.name+" hereda el gobierno.")
 				if successor.age<16:
-					for adult in s.agents:
-						if adult.house==s.house and adult.age>=18 and adult.health>0:s.regent=int(adult.id);break
+					_reconcile_regency()
 					log_event("El consejo establece una regencia hasta que "+successor.name+" cumpla dieciséis años.","succession")
 		s.agents.erase(a)
 		step_people.erase(int(a.id))
 	if absent_ruler:_replace_external_ruler()
+	if heir_lost:_update_dynastic_heir()
 	if not dead.is_empty():
+		_reconcile_regency()
 		for family in s.families:
 			if family.id==s.house:continue
 			if not person(int(family.leader)).is_empty():continue
@@ -951,6 +975,9 @@ func _citizen_succession(former: Dictionary):
 	var heir=children[0]
 	s.player=heir.id;s.chapter+=1;s.stats.succession+=1
 	s.exiled=true;s.support=maxf(5,float(s.get("support",0))*0.55)
+	s.regent=0;s.pending={};s.requests.clear()
+	# The next heir belongs to the new protagonist, not their predecessor.
+	_update_dynastic_heir()
 	heir.role="Ciudadano"
 	remember(heir,"Heredó la causa de "+former.name+" y la memoria de su casa.",2)
 	log_event(heir.name+" continúa la historia familiar fuera del trono.","succession")
@@ -972,7 +999,13 @@ func living_children(id: int) -> Array:
 	if parent.is_empty():return out
 	for a in s.agents:
 		if a.health>0 and a.id!=id and (parent.children.has(int(a.id)) or a.parents.has(id)):out.append(a)
-	out.sort_custom(func(a,b):return a.id!=b.id and (a.id==s.heir or (b.id!=s.heir and a.age>b.age)))
+	# Equal ages (including twins) use identity as a stable final tie-break.
+	out.sort_custom(func(a,b):
+		if a.id==b.id:return false
+		if a.id==s.heir:return true
+		if b.id==s.heir:return false
+		if a.age!=b.age:return a.age>b.age
+		return int(a.id)<int(b.id))
 	return out
 
 func eligible_heirs() -> Array:
@@ -980,6 +1013,25 @@ func eligible_heirs() -> Array:
 	for child in living_children(int(s.player)):
 		if child.age>=16:out.append(child)
 	return out
+
+# Keep a living adult regent from the governing house while the ruler is a minor.
+# An empty council does not create a replacement resident.
+func _reconcile_regency():
+	var ruler=player()
+	if not can_govern() or ruler.is_empty() or ruler.health<=0 or ruler.age>=16:
+		s.regent=0
+		return
+	var current=person(int(s.get("regent",0)))
+	if not current.is_empty() and current.health>0 and current.age>=18 and int(current.house)==int(s.house):return
+	s.regent=0
+	for adult in s.agents:
+		if int(adult.house)==int(s.house) and adult.age>=18 and adult.health>0:
+			s.regent=int(adult.id)
+			break
+
+func _update_dynastic_heir():
+	var heirs=living_children(int(s.player))
+	s.heir=heirs[0].id if not heirs.is_empty() else 0
 
 func _succeed(a: Dictionary, reason: String):
 	var old=player()
@@ -994,11 +1046,14 @@ func _succeed(a: Dictionary, reason: String):
 		for soldier in s.agents:
 			if int(soldier.raid)==old_house:soldier.raid=int(a.house);soldier.next_think=0
 	if not old.is_empty() and old.health>0 and old.id!=a.id:old.role="Consejero";old.royal=true
-	if not old.is_empty() and old.id!=a.id:s.requests.clear()
+	if not old.is_empty() and old.id!=a.id:
+		s.requests.clear()
+		# Orders and temporary hostility concern the previous protagonist.
+		# Preserve conversations and long-term relationships, not active commands.
+		s.dialogue.orders.clear();s.dialogue.tensions.clear();s.dialogue.gifts.clear()
 	s.player=a.id;s.house=a.house;s.ruler=a.id;s.exiled=false;s.support=0.0;a.role="Gobernante";a.royal=true
-	var heirs=[]
-	for child in living_children(int(a.id)):heirs.append(child)
-	s.heir=heirs[0].id if not heirs.is_empty() else 0
+	s.regent=0;s.pending={}
+	_update_dynastic_heir()
 	s.chapter+=1;s.stats.succession+=1;s.legitimacy=clampf(45+a.skills[3]*5+a.loyalty*0.2,20,95)
 	remember(a,"Asumió el gobierno de su clan.",15)
 	log_event(reason,"succession")
@@ -1052,8 +1107,10 @@ func building_costs() -> Dictionary:
 func placement_error(kind: String, pos: Vector2) -> String:
 	if Districts.outside(self):return "Las obras del poblado se ordenan allí. Usa Comarcas para levantar un campamento."
 	if not can_govern():return "Has perdido la autoridad para ordenar obras. Reúne apoyos primero."
-	var costs=building_costs()
-	if not costs.has(kind):return "Construcción desconocida."
+	var definition=Catalog.building(kind)
+	if definition.is_empty():return "Construcción desconocida."
+	if not pos.is_finite():return "Elige terreno transitable dentro de la región."
+	var cost=definition.cost
 	var era_error=Civ.building_error(self,kind,int(s.house))
 	if not era_error.is_empty():return era_error
 	if s.buildings.size()>=180:return "Has alcanzado el límite de construcciones de esta región."
@@ -1064,29 +1121,34 @@ func placement_error(kind: String, pos: Vector2) -> String:
 	if kind=="fishing_camp":
 		var water=Craft.water_access(self,pos)
 		if water.x<0 or water.distance_to(pos)>5:return "El puesto de pesca necesita agua accesible cerca."
+	var point=Vector2(cell)
+	var narrow=kind in ["road","wall","gate"]
 	for b in s.buildings:
+		var distance_sq=Vector2(b.x,b.y).distance_squared_to(point)
 		if b.kind=="road" and kind!="road":
-			if Vector2(b.x,b.y).distance_to(Vector2(cell))<1:return "No puedes levantar un edificio encima de un camino."
+			if distance_sq<1:return "No puedes levantar un edificio encima de un camino."
 			continue
-		if Vector2(b.x,b.y).distance_to(Vector2(cell))<(1.55 if kind=="road" and b.kind!="road" else (0.75 if kind in ["road","wall","gate"] or b.kind in ["wall","gate"] else 3.0)):return "Deja algo de espacio entre las construcciones."
-	if Vector2(cell).distance_to(home(int(s.house)))>18:return "Construye cerca de tu poblado."
+		var minimum_sq=1.55*1.55 if kind=="road" and b.kind!="road" else 0.75*0.75 if narrow or b.kind in ["wall","gate"] else 9.0
+		if distance_sq<minimum_sq:return "Deja algo de espacio entre las construcciones."
+	if point.distance_squared_to(home(int(s.house)))>324:return "Construye cerca de tu poblado."
 	if kind in ["woodcamp","quarry"]:
 		var target_tile=1 if kind=="woodcamp" else 2
 		var nearby=false
 		for dy in range(-5,6):
 			for dx in range(-5,6):
 				var xx=cell.x+dx;var yy=cell.y+dy
-				if _inside(xx,yy) and int(s.terrain[yy*W+xx])==target_tile:nearby=true
+				if _inside(xx,yy) and int(s.terrain[yy*W+xx])==target_tile:nearby=true;break
+			if nearby:break
 		if not nearby:return "Ese edificio debe estar cerca de árboles o piedra, según su uso."
-	if s.resources.wood<costs[kind][0] or s.resources.stone<costs[kind][1]:return "Faltan materiales para construir."
+	if s.resources.wood<cost[0] or s.resources.stone<cost[1]:return "Faltan materiales para construir."
 	return ""
 
 func build(kind: String, pos: Vector2) -> String:
 	var error=placement_error(kind,pos)
 	if not error.is_empty():return error
 	var cell=Vector2i(pos.floor())
-	var costs=building_costs()
-	s.resources.wood-=costs[kind][0];s.resources.stone-=costs[kind][1]
+	var cost=Catalog.building(kind).cost
+	s.resources.wood-=cost[0];s.resources.stone-=cost[1]
 	# New pens do not create animals. The implicit four founders exist only
 	# for already completed legacy pens until the first recorded transaction.
 	if kind=="livestock_pen" and not s.crafting.get("herds",{}).has(str(int(s.house))):
@@ -1213,11 +1275,13 @@ func _bond_key(first: int, second: int) -> String:
 func social_bond(first: int, second: int) -> float:
 	return float(s.get("bonds",{}).get(_bond_key(first,second),0.0))
 
-func _bond_change(first: int, second: int, change: float):
-	if first==second:return
+func _bond_change(first: int, second: int, change: float) -> float:
+	if first==second:return social_bond(first,second)
 	var key=_bond_key(first,second)
-	if not s.bonds.has(key) and s.bonds.size()>=2400:return
-	s.bonds[key]=clampf(social_bond(first,second)+change,-100,100)
+	if not s.bonds.has(key) and s.bonds.size()>=2400:return 0.0
+	var updated=clampf(float(s.bonds.get(key,0.0))+change,-100,100)
+	s.bonds[key]=updated
+	return updated
 
 func social_contacts(id: int) -> Array:
 	var contacts=[]
@@ -1315,8 +1379,7 @@ func _social_month():
 			met[int(a.id)]=true;met[int(b.id)]=true
 			var affinity=Mind.encounter(a,b)
 			var before=social_bond(int(a.id),int(b.id))
-			_bond_change(int(a.id),int(b.id),affinity)
-			var after=social_bond(int(a.id),int(b.id))
+			var after=_bond_change(int(a.id),int(b.id),affinity)
 			if before<35 and after>=35:
 				remember(a,"Se ha hecho amigo de "+b.name+".",3)
 				remember(b,"Se ha hecho amigo de "+a.name+".",3)
@@ -1337,8 +1400,22 @@ func _close_kin(a: Dictionary,b: Dictionary) -> bool:
 		if not ancestor.is_empty() and ancestor.parents.has(a.id):return true
 	return false
 
-func _household_score(a: Dictionary, b: Dictionary) -> float:
-	return social_bond(int(a.id),int(b.id))-absf(float(a.age)-float(b.age))*2.0
+# Greedy maximum over eligible candidates, with no copied or sorted candidate array.
+# Equal scores use the lower resident ID; no additional random draws.
+func _best_household_candidate(a: Dictionary,candidates: Array) -> Dictionary:
+	var best={}
+	var best_score=-INF
+	for b in candidates:
+		if b.partner!=0 or a.id==b.id or a.house!=b.house:continue
+		var gap=absf(float(a.age)-float(b.age))
+		if gap>18:continue
+		var bond=social_bond(int(a.id),int(b.id))
+		if bond< -20:continue
+		var score=bond-gap*2.0
+		if not best.is_empty() and (score<best_score or (score==best_score and int(b.id)>=int(best.id))):continue
+		if _close_kin(a,b):continue
+		best=b;best_score=score
+	return best
 
 func _pair(a: Dictionary,b: Dictionary):
 	a.partner=b.id;b.partner=a.id
@@ -1568,20 +1645,30 @@ func _rival_stock(house: int) -> Dictionary:
 	if not s.rival_stocks.has(key):s.rival_stocks[key]={"food":65.0,"wood":35.0,"stone":15.0,"knowledge":0.0}
 	return s.rival_stocks[key]
 
+# A transient partition of living residents, preserving simulation order.
+func _living_residents_by_house() -> Dictionary:
+	var groups={}
+	for a in s.agents:
+		if a.health<=0:continue
+		var house=int(a.house)
+		if not groups.has(house):groups[house]=[]
+		groups[house].append(a)
+	return groups
+
 func _rival_month():
 	# Rival residents bring goods to their own stockpiles. Their councils invest locally.
+	var groups=_living_residents_by_house()
 	for rel in s.relations:
 		var house=int(rel.house)
 		var stock=_rival_stock(house)
-		var population=0
-		var workers=[]
-		for a in s.agents:
-			if int(a.house)!=house or a.health<=0:continue
-			population+=1
-			if a.age>=16 and a.role not in ["Guardián","Gobernante"] and not Planet.away(self,int(a.id)):workers.append(a)
+		var residents=groups.get(house,[])
+		var population=residents.size()
 		if population==0:continue
+		var workers=[]
+		for a in residents:
+			if a.age>=16 and a.role not in ["Guardián","Gobernante"] and not Planet.away(self,int(a.id)):workers.append(a)
 		_assign_rival_service(house,workers)
-		if s.month%12==0 and rel.status!="war":_rival_birth(house,population,stock)
+		if s.month%12==0 and rel.status!="war":_rival_birth(house,population,stock,residents)
 		# A small background harvest represents domestic plots outside the visible fields.
 		stock.food+=float(workers.size())*0.7*float(s.region.fertility)
 		if s.month%6!=0 or rel.status=="war" or s.buildings.size()>=165:continue
@@ -1591,7 +1678,7 @@ func _rival_month():
 		if unfinished or workers.is_empty():continue
 		var kind=_rival_build_priority(house,population,stock)
 		if kind.is_empty():continue
-		var cost=building_costs()[kind]
+		var cost=Catalog.building(kind).cost
 		if stock.wood<cost[0] or stock.stone<cost[1]:continue
 		var center=home(house)
 		var built=false
@@ -1614,9 +1701,12 @@ func _rival_month():
 				log_event(s.families[house-1].name+" comienza una obra propia.","world")
 				built=true;break
 
-func _rival_birth(house: int,population: int,stock: Dictionary):
+func _rival_birth(house: int,population: int,stock: Dictionary,residents: Array=[]):
 	if population>=8+_built_count("tent",house)*8 or s.agents.size()>=90 or stock.food<35:return
-	for a in s.agents.duplicate():
+	# The indexed loop visits only the original residents; the birth ends it.
+	var candidates=s.agents if residents.is_empty() else residents
+	for i in range(candidates.size()):
+		var a=candidates[i]
 		if a.house!=house or a.health<=0 or a.age<19 or a.age>48 or a.partner<=a.id or Planet.away(self,int(a.id)):continue
 		var b=person(int(a.partner))
 		if b.is_empty() or b.health<=0 or b.house!=house or b.age<19 or b.age>48 or Planet.away(self,int(b.id)) or s.month-maxi(int(a.last_birth),int(b.last_birth))<36:continue
@@ -1939,34 +2029,43 @@ func restore(raw) -> bool:
 	return true
 
 
+# Local counts are rebuilt only when a council chooses its next structure.
+func _completed_building_counts(house: int) -> Dictionary:
+	var counts={}
+	for b in s.buildings:
+		if int(b.house)==house and float(b.progress)>=1:
+			counts[b.kind]=int(counts.get(b.kind,0))+1
+	return counts
+
 func _rival_build_priority(house: int, population: int, stock: Dictionary) -> String:
 	var candidates=[]
+	var counts=_completed_building_counts(house)
 	var era=Civ.era_for(self,house)
 	for kind in ["loom","dyeworks","archery_range","stone_store"]:
-		if Civ.building_error(self,kind,house).is_empty() and _built_count(kind,house)==0:candidates.append(kind)
-	if _built_count("toolbench",house)==0:candidates.append("toolbench")
-	if stock.food<population*3 and _built_count("hunter_lodge",house)==0:candidates.append("hunter_lodge")
+		if Civ.building_error(self,kind,house).is_empty() and int(counts.get(kind,0))==0:candidates.append(kind)
+	if int(counts.get("toolbench",0))==0:candidates.append("toolbench")
+	if stock.food<population*3 and int(counts.get("hunter_lodge",0))==0:candidates.append("hunter_lodge")
 	if era>=2:
-		if _built_count("pottery_kiln",house)==0:candidates.append("pottery_kiln")
-		if _built_count("granary",house)==0:candidates.append("granary")
-	if era>=3 and _built_count("smelter",house)==0:candidates.append("smelter")
-	if era>=4 and _built_count("forge",house)==0:candidates.append("forge")
+		if int(counts.get("pottery_kiln",0))==0:candidates.append("pottery_kiln")
+		if int(counts.get("granary",0))==0:candidates.append("granary")
+	if era>=3 and int(counts.get("smelter",0))==0:candidates.append("smelter")
+	if era>=4 and int(counts.get("forge",0))==0:candidates.append("forge")
 	for fire in s.society.fires:
-		if fire.house==house and _built_count("firepost",house)==0:candidates.append("firepost");break
+		if fire.house==house and int(counts.get("firepost",0))==0:candidates.append("firepost");break
 	for case in s.society.cases:
-		if case.house==house and case.status=="open" and era>=6 and _built_count("prison",house)==0:candidates.append("prison");break
-	if era>=2 and (_built_count("farm",house)==0 or (stock.food<population*3 and _built_count("farm",house)<3)):candidates.push_front("farm")
-	if population>=7+_built_count("tent",house)*8:candidates.append("tent")
-	if _built_count("woodcamp",house)==0:candidates.append("woodcamp")
-	if _built_count("quarry",house)==0:candidates.append("quarry")
-	if _built_count("store",house)==0 and stock.food>population*5:candidates.append("store")
-	if _built_count("watchtower",house)==0 and float(relation(house).get("grievance",0))>=20:candidates.append("watchtower")
-	if era>=2 and _built_count("infirmary",house)==0:candidates.append("infirmary")
-	if era>=6 and _built_count("school",house)==0:candidates.append("school")
-	if era>=9 and _built_count("power",house)==0:candidates.append("power")
-	if era>=8 and _built_count("laboratory",house)==0:candidates.append("laboratory")
+		if case.house==house and case.status=="open" and era>=6 and int(counts.get("prison",0))==0:candidates.append("prison");break
+	if era>=2 and (int(counts.get("farm",0))==0 or (stock.food<population*3 and int(counts.get("farm",0))<3)):candidates.push_front("farm")
+	if population>=7+int(counts.get("tent",0))*8:candidates.append("tent")
+	if int(counts.get("woodcamp",0))==0:candidates.append("woodcamp")
+	if int(counts.get("quarry",0))==0:candidates.append("quarry")
+	if int(counts.get("store",0))==0 and stock.food>population*5:candidates.append("store")
+	if int(counts.get("watchtower",0))==0 and float(relation(house).get("grievance",0))>=20:candidates.append("watchtower")
+	if era>=2 and int(counts.get("infirmary",0))==0:candidates.append("infirmary")
+	if era>=6 and int(counts.get("school",0))==0:candidates.append("school")
+	if era>=9 and int(counts.get("power",0))==0:candidates.append("power")
+	if era>=8 and int(counts.get("laboratory",0))==0:candidates.append("laboratory")
 	for kind in candidates:
-		var cost=building_costs()[kind]
+		var cost=Catalog.building(kind).cost
 		if stock.wood>=cost[0] and stock.stone>=cost[1] and Civ.building_error(self,kind,house).is_empty():return kind
 	return ""
 
@@ -2113,7 +2212,7 @@ func construction_refund(id: int) -> Dictionary:
 	for b in s.buildings:
 		if int(b.id)!=id:continue
 		if b.house!=s.house or b.progress>=1:return {}
-		var cost=building_costs().get(b.kind,[])
+		var cost=Catalog.building(str(b.kind)).get("cost",[])
 		if cost.is_empty():return {}
 		var fraction=(1.0-float(b.progress))*0.75
 		return {"wood":floori(cost[0]*fraction),"stone":floori(cost[1]*fraction)}
@@ -2149,17 +2248,23 @@ func _refuge(a: Dictionary, threat: Dictionary, hearth: Vector2) -> Vector2:
 	var best=origin
 	var best_score=-INF
 	var candidates=[]
+	var origin_cell=Vector2i(origin.floor())
+	var danger_distance=minf(2.5,origin.distance_to(enemy)-0.2)
 	if origin.distance_to(hearth)<8:candidates.append(hearth)
 	for offset in [Vector2(-4,0),Vector2(4,0),Vector2(0,-4),Vector2(0,4),Vector2(-3,-3),Vector2(3,-3),Vector2(-3,3),Vector2(3,3)]:candidates.append((origin+offset).floor()+Vector2(0.5,0.5))
 	for candidate in candidates:
 		if not walkable(candidate):continue
-		var route=nav.get_id_path(Vector2i(origin.floor()),Vector2i(candidate.floor()))
+		# Route cost is non-negative: a candidate that cannot beat the
+		# current safe score even before that cost needs no A* search.
+		var optimistic_score=candidate.distance_to(enemy)*4-candidate.distance_to(hearth)*0.15
+		if optimistic_score<=best_score:continue
+		var route=nav.get_id_path(origin_cell,Vector2i(candidate.floor()))
 		if route.is_empty():continue
 		var safe=true
 		for point in route:
-			if (Vector2(point)+Vector2(0.5,0.5)).distance_to(enemy)<minf(2.5,origin.distance_to(enemy)-0.2):safe=false;break
+			if (Vector2(point)+Vector2(0.5,0.5)).distance_to(enemy)<danger_distance:safe=false;break
 		if not safe:continue
-		var score=candidate.distance_to(enemy)*4-candidate.distance_to(hearth)*0.15-route.size()*0.2
+		var score=optimistic_score-route.size()*0.2
 		if score>best_score:best_score=score;best=candidate
 	return best
 
@@ -2328,10 +2433,16 @@ func attack_range(a: Dictionary) -> float:
 
 func in_attack_range(a: Dictionary,b: Dictionary) -> bool:
 	var start=Vector2(a.x,a.y);var end=Vector2(b.x,b.y)
-	if start.distance_to(end)>attack_range(a):return false
+	# Invalid coordinates must not index terrain or create a valid attack.
+	if not start.is_finite() or not end.is_finite():return false
+	if not _inside(floori(start.x),floori(start.y)) or not _inside(floori(end.x),floori(end.y)):return false
+	var distance=start.distance_to(end)
+	if distance>attack_range(a):return false
 	if a.get("unit","guard")=="archer":
-		for i in range(1,ceili(start.distance_to(end)*2)):
-			var p=start.lerp(end,float(i)/maxf(1,ceili(start.distance_to(end)*2)))
+		# Preserve the original half-tile sampling and water exception.
+		var samples=ceili(distance*2)
+		for i in range(1,samples):
+			var p=start.lerp(end,float(i)/samples)
 			if not walkable(p) and int(s.terrain[int(p.y)*W+int(p.x)])!=3:return false
 	return true
 
