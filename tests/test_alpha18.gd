@@ -1,6 +1,7 @@
 extends SceneTree
 const Sim=preload("res://scripts/simulation.gd")
 const Save=preload("res://scripts/save_store.gd")
+const Painter=preload("res://scripts/world_view.gd")
 var checks=0
 var failures=0
 func _initialize():call_deferred("run")
@@ -85,4 +86,22 @@ func run():
 	var exterior=search.visible_terrain();exterior.fill(0);exterior[22*search.W+10]=1
 	search.district_nav_key="";seeker.x=1.5;seeker.y=22.5
 	check(search.Manual.resource_target(search,"wood")==Vector2(8.5,22.5),"Personal work searches the current exterior map rather than home")
+	# Compare culled tree order against a complete scan across several viewports.
+	var rows=[];var all=[]
+	for y in range(Sim.H):
+		rows.append([])
+		for x in range(Sim.W):
+			if (x+y)%3!=0:continue
+			var tree={"cell":Vector2i(x,y),"pos":Vector2(x*Sim.TILE-3,y*Sim.TILE-8)}
+			rows[y].append(tree);all.append(tree)
+	var cleared={Vector2i(12,9):true,Vector2i(15,9):true}
+	var equivalent=true
+	for y in range(0,Sim.H,4):
+		for x in range(0,Sim.W,4):
+			var bounds=Rect2(Vector2(x,y)+Vector2(0.3,-0.2),Vector2(13.5,8.5));var actual=[]
+			Painter.append_visible_trees(rows,bounds,cleared,actual)
+			var expected=all.filter(func(tree):return bounds.has_point(tree.pos/Sim.TILE) and not cleared.has(tree.cell))
+			equivalent=equivalent and actual==expected
+	check(equivalent,"Visible row buckets match complete forest scan across 176 viewports")
+	check(sim.Districts.direction_name("0:-1")=="Comarca al norte" and sim.Districts.direction_name("-2:-1")=="Comarca al noroeste" and sim.Districts.direction_name("1:2")=="Comarca al sureste","Overview labels use directions instead of raw coordinates")
 	print("TERRANTI_ALPHA18_DONE checks=%d failures=%d" % [checks,failures]);quit(1 if failures else 0)
