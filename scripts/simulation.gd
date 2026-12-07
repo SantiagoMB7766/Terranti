@@ -223,7 +223,7 @@ func guide_count() -> int:
 	return count
 
 func settlement_report() -> Dictionary:
-	var residents=0;var adults=0;var guards=0;var hungry=0;var builders=0;var works=0
+	var residents=0;var adults=0;var guards=0;var hungry=0;var builders=0;var works=0;var homes=0
 	for a in s.agents:
 		if a.house!=s.house or a.health<=0:continue
 		residents+=1
@@ -232,8 +232,10 @@ func settlement_report() -> Dictionary:
 		if a.hunger>=65:hungry+=1
 		if a.role=="Constructor" and a.age>=16:builders+=1
 	for b in s.buildings:
-		if b.house==s.house and b.progress<1:works+=1
-	return {"residents":residents,"adults":adults,"guards":guards,"hungry":hungry,"builders":builders,"works":works,"capacity":8+_built_count("tent",int(s.house))*8}
+		if b.house!=s.house:continue
+		if b.progress<1:works+=1
+		elif b.kind=="tent":homes+=1
+	return {"residents":residents,"adults":adults,"guards":guards,"hungry":hungry,"builders":builders,"works":works,"capacity":8+homes*8}
 
 func objective_description() -> String:
 	if s.get("completed_objectives",[]).size()>=5:return "Todas las metas iniciales completadas"
@@ -684,8 +686,8 @@ func move_player(direction: Vector2, dt: float):
 	var exit=Vector2i(-1,0) if end.x<0 else Vector2i(1,0) if end.x>=W else Vector2i(0,-1) if end.y<0 else Vector2i(0,1) if end.y>=H else Vector2i.ZERO
 	if exit!=Vector2i.ZERO:
 		# A held direction crosses once; the opposite edge is safely inside the next area.
-		var before=Districts.current(self);var message=Districts.cross(self,exit)
-		if Districts.current(self)!=before:s.last_work_message=message
+		var before=Districts.current(self);Districts.cross(self,exit)
+		if Districts.current(self)!=before and not Districts.outside(self):s.last_work_message="Has vuelto al poblado."
 	if start.distance_squared_to(Vector2(p.x,p.y))>0.0001:guide_mark(GUIDE_WALK)
 
 func is_road(pos: Vector2) -> bool:
@@ -1056,8 +1058,10 @@ func building_costs() -> Dictionary:
 func placement_error(kind: String, pos: Vector2) -> String:
 	if Districts.outside(self):return "Las obras del poblado se ordenan allí. Usa Comarcas para levantar un campamento."
 	if not can_govern():return "Has perdido la autoridad para ordenar obras. Reúne apoyos primero."
-	var costs=building_costs()
-	if not costs.has(kind):return "Construcción desconocida."
+	var definition=Catalog.building(kind)
+	if definition.is_empty():return "Construcción desconocida."
+	if not pos.is_finite():return "Elige terreno transitable dentro de la región."
+	var cost=definition.cost
 	var era_error=Civ.building_error(self,kind,int(s.house))
 	if not era_error.is_empty():return era_error
 	if s.buildings.size()>=180:return "Has alcanzado el límite de construcciones de esta región."
@@ -1068,29 +1072,34 @@ func placement_error(kind: String, pos: Vector2) -> String:
 	if kind=="fishing_camp":
 		var water=Craft.water_access(self,pos)
 		if water.x<0 or water.distance_to(pos)>5:return "El puesto de pesca necesita agua accesible cerca."
+	var point=Vector2(cell)
+	var narrow=kind in ["road","wall","gate"]
 	for b in s.buildings:
+		var distance_sq=Vector2(b.x,b.y).distance_squared_to(point)
 		if b.kind=="road" and kind!="road":
-			if Vector2(b.x,b.y).distance_to(Vector2(cell))<1:return "No puedes levantar un edificio encima de un camino."
+			if distance_sq<1:return "No puedes levantar un edificio encima de un camino."
 			continue
-		if Vector2(b.x,b.y).distance_to(Vector2(cell))<(1.55 if kind=="road" and b.kind!="road" else (0.75 if kind in ["road","wall","gate"] or b.kind in ["wall","gate"] else 3.0)):return "Deja algo de espacio entre las construcciones."
-	if Vector2(cell).distance_to(home(int(s.house)))>18:return "Construye cerca de tu poblado."
+		var minimum_sq=1.55*1.55 if kind=="road" and b.kind!="road" else 0.75*0.75 if narrow or b.kind in ["wall","gate"] else 9.0
+		if distance_sq<minimum_sq:return "Deja algo de espacio entre las construcciones."
+	if point.distance_squared_to(home(int(s.house)))>324:return "Construye cerca de tu poblado."
 	if kind in ["woodcamp","quarry"]:
 		var target_tile=1 if kind=="woodcamp" else 2
 		var nearby=false
 		for dy in range(-5,6):
 			for dx in range(-5,6):
 				var xx=cell.x+dx;var yy=cell.y+dy
-				if _inside(xx,yy) and int(s.terrain[yy*W+xx])==target_tile:nearby=true
+				if _inside(xx,yy) and int(s.terrain[yy*W+xx])==target_tile:nearby=true;break
+			if nearby:break
 		if not nearby:return "Ese edificio debe estar cerca de árboles o piedra, según su uso."
-	if s.resources.wood<costs[kind][0] or s.resources.stone<costs[kind][1]:return "Faltan materiales para construir."
+	if s.resources.wood<cost[0] or s.resources.stone<cost[1]:return "Faltan materiales para construir."
 	return ""
 
 func build(kind: String, pos: Vector2) -> String:
 	var error=placement_error(kind,pos)
 	if not error.is_empty():return error
 	var cell=Vector2i(pos.floor())
-	var costs=building_costs()
-	s.resources.wood-=costs[kind][0];s.resources.stone-=costs[kind][1]
+	var cost=Catalog.building(kind).cost
+	s.resources.wood-=cost[0];s.resources.stone-=cost[1]
 	# New pens do not create animals. The implicit four founders exist only
 	# for already completed legacy pens until the first recorded transaction.
 	if kind=="livestock_pen" and not s.crafting.get("herds",{}).has(str(int(s.house))):
@@ -2117,7 +2126,7 @@ func construction_refund(id: int) -> Dictionary:
 	for b in s.buildings:
 		if int(b.id)!=id:continue
 		if b.house!=s.house or b.progress>=1:return {}
-		var cost=building_costs().get(b.kind,[])
+		var cost=Catalog.building(str(b.kind)).get("cost",[])
 		if cost.is_empty():return {}
 		var fraction=(1.0-float(b.progress))*0.75
 		return {"wood":floori(cost[0]*fraction),"stone":floori(cost[1]*fraction)}
