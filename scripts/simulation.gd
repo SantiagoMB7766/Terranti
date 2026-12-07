@@ -68,6 +68,7 @@ func create(clan: String, king_name: String, look: Dictionary, lon: float, lat: 
 	var region = Geo.describe(lon,lat)
 	s = {"format":"genesis-linajes","version":1,"seed":seed_value,"rng":0,"month":0,"chapter":1,"region":region,"difficulty":difficulty,"clan":clan.strip_edges().left(32),"player":1,"house":1,"next_id":1,"next_building":1,"terrain":[],"agents":[],"buildings":[],"families":[],"relations":[],"events":[],"memorial":[],"resources":{"food":100.0,"wood":75.0,"stone":40.0,"knowledge":0.0},"legitimacy":75.0,"heir":0,"era":0,"pending":{},"next_event":3,"last_coup":-99,"stats":{"births":0,"deaths":0,"decisions":0,"succession":0,"battles":0},"objective":posmod(seed_value,5),"milestones":0,"tax_level":1,"last_tax_change":-12,"personal_food":0.0,"last_job":-1,"tutorial":true,"exiled":false,"support":0.0,"ruler":1,"war_order":"Avanzar","campaign_target":0,"last_training":-12,"completed_objectives":[],"social":{},"requests":{},"last_wage":-1}
 	s["guide_flags"]=0
+	s["guide_lessons"]=0
 	s["onboarding_seen"]=false
 	s["saved_at"]=0
 	s["game_over"]=false
@@ -1706,6 +1707,7 @@ func validate(raw) -> bool:
 			for value in choice.effects.values():
 				if not Checks.number(value):return false
 	if raw.has("guide_flags") and (not Checks.number(raw.guide_flags) or raw.guide_flags!=int(raw.guide_flags) or raw.guide_flags<0 or raw.guide_flags>GUIDE_ALL):return false
+	if raw.has("guide_lessons") and (not Checks.integer(raw.guide_lessons) or raw.guide_lessons<0 or raw.guide_lessons>1023):return false
 	if raw.has("tutorial") and not raw.tutorial is bool:return false
 	if raw.has("bonds"):
 		if not raw.bonds is Dictionary or raw.bonds.size()>2400:return false
@@ -1872,6 +1874,7 @@ func restore(raw) -> bool:
 	# JSON numbers arrive as floats. Restore counters before modulo and indexing.
 	for key in ["version","seed","month","chapter","difficulty","player","house","next_id","next_building","heir","era","next_event","last_coup"]:s[key]=int(s[key])
 	s["guide_flags"]=int(s.get("guide_flags",0))
+	s["guide_lessons"]=int(s.get("guide_lessons",0))
 	s["tutorial"]=bool(s.get("tutorial",true))
 	s["onboarding_seen"]=bool(s.get("onboarding_seen",true))
 	s["exiled"]=bool(s.get("exiled",false))
