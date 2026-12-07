@@ -88,6 +88,23 @@ func run():
  check(sim.in_attack_range(guard,target),"Archer range reaches four clear tiles")
  sim.generate_building("wall",22,24,1);sim._rebuild_nav()
  check(not sim.in_attack_range(guard,target),"A completed wall blocks an archer's line of sight")
+ # Compare the optimized ray against the original sampling over nearby terrain.
+ var ray_origin={"x":20.5,"y":24.5,"unit":"archer"}
+ var ray_matches=true
+ for dy in range(-7,8):
+  for dx in range(-7,8):
+   var ray_target={"x":20.5+dx,"y":24.5+dy}
+   var start=Vector2(ray_origin.x,ray_origin.y);var end=Vector2(ray_target.x,ray_target.y)
+   var expected=start.distance_to(end)<=6.0
+   if expected:
+    for sample in range(1,ceili(start.distance_to(end)*2)):
+     var point=start.lerp(end,float(sample)/maxf(1,ceili(start.distance_to(end)*2)))
+     if not sim.walkable(point) and int(sim.s.terrain[int(point.y)*sim.W+int(point.x)])!=3:expected=false;break
+   ray_matches=ray_matches and sim.in_attack_range(ray_origin,ray_target)==expected
+ check(ray_matches,"Optimized archer rays match original range and obstruction rules across 225 targets")
+ check(not sim.in_attack_range({"x":-0.1,"y":0.5,"unit":"archer"},{"x":0.5,"y":0.5}),"Out-of-map origins cannot attack")
+ check(not sim.in_attack_range(ray_origin,{"x":INF,"y":24.5}),"Non-finite targets cannot attack")
+ check(sim.in_attack_range({"x":20.5,"y":24.5,"unit":"spearman"},{"x":22.5,"y":24.5}) and not sim.in_attack_range({"x":20.5,"y":24.5,"unit":"spearman"},{"x":23.5,"y":24.5}),"Melee distance remains independent of archer ray sampling")
  check(sim.specialize(int(guard.id),"spearman").begins_with(guard.name) and sim.attack_range(guard)==2.3,"Lancers have a distinct melee reach")
  check(sim.validate(copy(sim.s)),"Research, textiles and troop roles remain saveable")
  raw=copy(sim.s);raw.research.jobs["1"]={"key":"fine_tools","progress":INF}

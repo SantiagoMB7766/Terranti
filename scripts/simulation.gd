@@ -2362,10 +2362,16 @@ func attack_range(a: Dictionary) -> float:
 
 func in_attack_range(a: Dictionary,b: Dictionary) -> bool:
 	var start=Vector2(a.x,a.y);var end=Vector2(b.x,b.y)
-	if start.distance_to(end)>attack_range(a):return false
+	# Invalid coordinates must not index terrain or create a valid attack.
+	if not start.is_finite() or not end.is_finite():return false
+	if not _inside(floori(start.x),floori(start.y)) or not _inside(floori(end.x),floori(end.y)):return false
+	var distance=start.distance_to(end)
+	if distance>attack_range(a):return false
 	if a.get("unit","guard")=="archer":
-		for i in range(1,ceili(start.distance_to(end)*2)):
-			var p=start.lerp(end,float(i)/maxf(1,ceili(start.distance_to(end)*2)))
+		# Preserve the original half-tile sampling and water exception.
+		var samples=ceili(distance*2)
+		for i in range(1,samples):
+			var p=start.lerp(end,float(i)/samples)
 			if not walkable(p) and int(s.terrain[int(p.y)*W+int(p.x)])!=3:return false
 	return true
 
