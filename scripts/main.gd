@@ -1743,6 +1743,7 @@ func _herd_panel(house: int):
 	_section(side,"Ganadería")
 	_paragraph(side,"Rebaño del clan: %d / %d animales" % [herd.count,herd.capacity],16,GOLD)
 	_paragraph(side,"Alimentación mensual: %d de grano." % herd.feed,14,TEXT)
+	_paragraph(side,"Animales disponibles para trabajo o transporte: %d" % herd.available,14,TEXT)
 	_paragraph(side,"Los pastores aprovechan un animal por trabajo. Conservan dos para la reproducción.",13,MUTED)
 	if house==int(sim.s.house) and sim.can_govern() and not Districts.outside(sim):
 		var error=Craft.herd_restock_error(sim,house)
@@ -1897,7 +1898,7 @@ func _districts(preferred: Vector2i=Vector2i.ZERO):
 	_paragraph(content,"Acompañantes: %d/3 · Capacidad: %d" % [sim.s.districts.get("party",{}).size(),int(sim.Caravan.capacity(sim.s.districts))],14)
 	if not Districts.outside(sim):
 		_button(content,"Preparar carreta · 20 madera y 2 herramientas",func():_notify(sim.Caravan.upgrade(sim,"cart"));_districts())
-		_button(content,"Preparar buey y carreta · 30 madera, 2 herramientas y 8 grano",func():_notify(sim.Caravan.upgrade(sim,"ox_cart"));_districts())
+		_button(content,"Preparar buey y carreta · 1 animal, 30 madera, 2 herramientas y 8 grano",func():_notify(sim.Caravan.upgrade(sim,"ox_cart"));_districts())
 	_button(content,"Atlas del mundo",func():_planet())
 	_button(content,"Seguir caminando",_close_dialog,true)
 

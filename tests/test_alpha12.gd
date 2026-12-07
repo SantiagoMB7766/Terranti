@@ -150,6 +150,24 @@ func run():
 	for building in livestock.s.buildings:
 		if building.kind=="livestock_pen" and building.house==1:building.house=2
 	check(Craft.herd_count(livestock,1)==0 and Craft.herd_count(livestock,2)==8,"Ownership transfer preserves the herd without cloning founders")
+	var draft=fresh();draft.s.era=3;station(draft,"livestock_pen")
+	draft.s.resources.wood=100.0;Craft.stock(draft,1).tools=4.0;Craft.stock(draft,1).grain=12.0
+	Craft.set_herd(draft,1,2)
+	var draft_snapshot=draft.s.duplicate(true)
+	check(not draft.Caravan.upgrade(draft,"ox_cart").begins_with("Transporte") and draft.s==draft_snapshot,"Draft upgrade cannot take the breeding reserve or charge resources")
+	Craft.set_herd(draft,1,3)
+	var keeper=worker(draft);keeper.role="Pastor"
+	var enclosure=Craft.worksite(draft,1,"livestock_pen");keeper.x=enclosure.x;keeper.y=enclosure.y
+	check(Craft.begin(draft,keeper,"tend_herd") and Craft.herd_available(draft,1)==0,"A pending shepherd job reserves the last surplus animal")
+	draft_snapshot=draft.s.duplicate(true)
+	check(not draft.Caravan.upgrade(draft,"ox_cart").begins_with("Transporte") and draft.s==draft_snapshot,"Draft upgrade cannot take a reserved animal")
+	Craft.cancel(draft,int(keeper.id))
+	check(Craft.herd_available(draft,1)==1 and draft.Caravan.upgrade(draft,"ox_cart").begins_with("Transporte"),"Canceling the job releases an animal for draft work")
+	check(Craft.herd_count(draft,1)==2 and draft.s.districts.vehicle=="ox_cart" and draft.s.resources.wood==70 and Craft.amount(draft,1,"tools")==2 and Craft.amount(draft,1,"grain")==4,"Draft upgrade transfers one animal and charges materials exactly once")
+	draft_snapshot=draft.s.duplicate(true)
+	check(not draft.Caravan.upgrade(draft,"ox_cart").begins_with("Transporte") and draft.s==draft_snapshot,"Repeated draft upgrade cannot consume another animal")
+	var draft_loaded=Sim.new()
+	check(draft_loaded.restore(JSON.parse_string(JSON.stringify(draft.s))) and Craft.herd_count(draft_loaded,1)==2 and draft_loaded.s.districts.vehicle=="ox_cart","Draft allocation survives restore without another deduction")
 	sim=fresh();a=worker(sim);sim.s.era=3;Civ.ensure(sim)
 	station(sim,"smelter");a.x=13.5;a.y=23.5
 	check(not Craft.begin(sim,a,"copper"),"Missing ore or fuel prevents starting a metal job")

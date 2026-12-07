@@ -81,6 +81,7 @@ static func upgrade(sim,mode: String) -> String:
 	if mode=="ox_cart" and sim._built_count("livestock_pen",int(sim.s.house))<1:return "Necesitas un cercado de ganado terminado para preparar el buey de tiro."
 	var wood=20 if mode=="cart" else 30
 	if sim.s.resources.wood<wood or sim.Craft.amount(sim,int(sim.s.house),"tools")<2 or (mode=="ox_cart" and sim.Craft.amount(sim,int(sim.s.house),"grain")<8):return "Necesitas madera, dos herramientas y, para el buey, ocho de grano."
+	if mode=="ox_cart" and not sim.Craft.allocate_draft_animal(sim,int(sim.s.house)):return "Necesitas un animal disponible, aparte de los reproductores y los trabajos reservados."
 	sim.s.resources.wood-=wood;sim.Craft.add(sim,int(sim.s.house),"tools",-2)
 	if mode=="ox_cart":sim.Craft.add(sim,int(sim.s.house),"grain",-8)
 	sim.s.districts.vehicle=mode;return "Transporte preparado. La capacidad de la mochila aumenta."
