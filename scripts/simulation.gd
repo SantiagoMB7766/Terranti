@@ -766,21 +766,7 @@ func month():
 	if s.month%12==0:
 		_consider_arrivals()
 		_form_households()
-	# The family grows under physical and social conditions rather than a player editor.
-	var population=0
-	for citizen in s.agents:
-		if citizen.house==s.house or (s.exiled and citizen.house==player().house):population+=1
-	if s.agents.size()<90 and population<8+_built_count("tent",int(s.house))*8:
-		var p=player()
-		if not p.is_empty():
-			var partner=person(int(p.partner))
-			if not Planet.away(self,int(p.id)) and not partner.is_empty() and not Planet.away(self,int(partner.id)) and partner.health>0 and p.health>0 and p.age>=18 and partner.age>=18 and p.age<55 and partner.age<48 and s.month-partner.last_birth>30 and s.resources.food>55 and rng.randf()<0.08:
-				var child=_person(int(p.house),0,"Aprendiz",home(int(s.house))+Vector2(1,1))
-				child.parents=[p.id,partner.id];child.generation=p.generation+1;child.royal=true
-				child.look.skin=p.look.skin if rng.randf()<0.5 else partner.look.skin
-				p.children.append(child.id);partner.children.append(child.id);partner.last_birth=s.month;p.last_birth=s.month
-				for i in range(4):child.traits[i]=clampf((p.traits[i]+partner.traits[i])*0.5+rng.randf_range(-0.1,0.1),0,1)
-				s.stats.births+=1;s.resources.food-=6;remember(p,"Nació "+child.name+".",10);log_event("Nace "+child.name+" en tu familia.","family")
+	_try_player_birth()
 	_rival_month()
 	_update_clan_councils()
 	Frontiers.month(self)
@@ -821,6 +807,30 @@ func month():
 	if can_govern():_check_objective()
 	_record_economy()
 	s.rng=str(rng.state)
+
+# A child is an actual resident, not a generated succession fallback.
+func _try_player_birth() -> bool:
+	var p=player()
+	if p.is_empty() or p.health<=0 or p.age<18 or p.age>=55 or Planet.away(self,int(p.id)):return false
+	var partner=person(int(p.partner))
+	if partner.is_empty() or partner.health<=0 or partner.age<18 or partner.age>=48 or Planet.away(self,int(partner.id)):return false
+	if int(partner.partner)!=int(p.id) or int(partner.id)==int(p.id) or _close_kin(p,partner):return false
+	if s.month-maxi(int(p.last_birth),int(partner.last_birth))<=30 or s.resources.food<=55 or s.agents.size()>=90:return false
+	var population=0
+	var player_house=int(p.house) if s.exiled else int(s.house)
+	for citizen in s.agents:
+		if citizen.house==s.house or citizen.house==player_house:population+=1
+	if population>=8+_built_count("tent",int(s.house))*8 or rng.randf()>=0.08:return false
+	var child=_person(int(p.house),0,"Aprendiz",home(int(s.house))+Vector2(1,1))
+	child.parents=[p.id,partner.id];child.generation=maxi(int(p.generation),int(partner.generation))+1;child.royal=true
+	child.look.skin=p.look.skin if rng.randf()<0.5 else partner.look.skin
+	p.children.append(child.id);partner.children.append(child.id);partner.last_birth=s.month;p.last_birth=s.month
+	for i in range(4):child.traits[i]=clampf((p.traits[i]+partner.traits[i])*0.5+rng.randf_range(-0.1,0.1),0,1)
+	s.stats.births+=1;s.resources.food-=6
+	remember(p,"Nació "+child.name+".",10);remember(partner,"Nació "+child.name+".",8)
+	_update_dynastic_heir()
+	log_event("Nace "+child.name+" en tu familia.","family")
+	return true
 
 func _depose(challenger: Dictionary):
 	var former=player()
@@ -895,7 +905,9 @@ func _cleanup():
 	for a in s.agents:
 		if a.health<=0:dead.append(a)
 	var absent_ruler=false
+	var heir_lost=false
 	for a in dead:
+		if int(a.id)==int(s.heir):heir_lost=true
 		Craft.cancel(self,int(a.id))
 		s.stats.deaths+=1
 		s.memorial.push_front({"name":a.name,"age":int(a.age),"month":s.month,"house":a.house})
@@ -931,6 +943,7 @@ func _cleanup():
 		s.agents.erase(a)
 		step_people.erase(int(a.id))
 	if absent_ruler:_replace_external_ruler()
+	if heir_lost:_update_dynastic_heir()
 	if not dead.is_empty():
 		for family in s.families:
 			if family.id==s.house:continue
