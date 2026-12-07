@@ -30,6 +30,26 @@ func run():
 	check(is_equal_approx(sim.Craft.amount(sim,1,"grain")-grain,0.16*1.35),"The adjacency bonus affects actual produced grain")
 	worker.x=10;worker.y=20;grain=sim.Craft.amount(sim,1,"grain");sim._work(worker,1)
 	check(sim.Craft.amount(sim,1,"grain")==grain,"A farmer cannot produce from a missing or distant field")
+	# Personal harvests use the same field bonuses and existing timed action.
+	var p=sim.player();p.x=32.5;p.y=30.5;p.energy=100.0;p.skills[0]=0.0
+	check(not sim.Manual.error(sim,"farm").is_empty(),"Personal cultivation is locked before agriculture")
+	sim.s.era=2;sim.Craft.stock(sim,1).tools=0
+	p.x=10.5;p.y=20.5
+	check(not sim.Manual.error(sim,"farm").is_empty(),"Personal cultivation requires a nearby completed field")
+	p.x=32.5;p.y=30.5;sim._rebuild_nav()
+	var before_food=float(sim.s.resources.food);grain=sim.Craft.amount(sim,1,"grain")
+	check(sim.Manual.start(sim,"farm").begins_with("Empiezas") and sim.Manual.tool(sim,p)=="farm","Personal cultivation begins a timed task with a hoe")
+	sim.Manual.tick(sim,2.0)
+	var saved=Sim.new();var loaded=saved.restore(JSON.parse_string(JSON.stringify(sim.s)))
+	check(loaded and saved.s.manual_action.get("job","")=="farm" and saved.s.manual_action.get("progress",0)==2,"In-progress farming survives save and load")
+	sim.Manual.tick(sim,4.0)
+	check(sim.s.manual_action.is_empty() and sim.s.resources.food==before_food+5 and is_equal_approx(sim.Craft.amount(sim,1,"grain"),grain+2.7) and p.energy==88,"Harvest applies both field bonuses, pays energy and yields real food and grain")
+	before_food=float(sim.s.resources.food)
+	check(not sim.Manual.start(sim,"farm").begins_with("Empiezas") and sim.s.resources.food==before_food,"A second harvest in the same work period is rejected")
+	sim.s.calendar.seconds=3.0;p.energy=100.0
+	check(sim.Manual.start(sim,"farm").begins_with("Empiezas"),"Next work period permits another harvest")
+	p.x=10.5;sim.Manual.tick(sim,6.0)
+	check(sim.s.manual_action.is_empty() and sim.s.resources.food==before_food and sim.Manual.tool(sim,p).is_empty(),"Walking away cancels the harvest with no output or stuck hoe")
 	check(Art.world_rect("farm",2,cell)==Rect2(868,812,84,56),"The visual field occupies its exact three by two tile footprint")
 	check(Art.texture("farm",2,0).get_image().get_data()!=Art.texture("farm",2,3).get_image().get_data(),"Winter and spring fields have different ground art")
 	check(Art.resolve("woodcamp",0)!=Art.resolve("quarry",0),"Wood and stone workplaces have distinct silhouettes")

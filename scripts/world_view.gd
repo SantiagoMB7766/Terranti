@@ -312,11 +312,12 @@ func _draw():
 			if int(a.get("equipment",0))>0:draw_line(pos+Vector2(15,-25),pos+Vector2(20,-30),Color("c8c8bb"),2)
 		if a.hunger>=75:draw_string(get_theme_default_font(),pos+Vector2(-2,-53),"!",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("f6db90"))
 		var tool_kind=simulation.Manual.tool(simulation,a)
-		if tool_kind in ["wood","stone","hammer"]:
+		if tool_kind in ["wood","stone","hammer","farm"]:
 			var tool=pos+Vector2(17,-16+sin(clock*5+float(a.id))*3)
 			draw_line(tool,tool+Vector2(6,-10),Color("72563a"),2)
 			if tool_kind=="wood":draw_colored_polygon(PackedVector2Array([tool+Vector2(4,-12),tool+Vector2(12,-13),tool+Vector2(11,-5),tool+Vector2(5,-8)]),Color("a9b8a9"))
 			elif tool_kind=="stone":draw_line(tool+Vector2(0,-9),tool+Vector2(13,-13),Color("c0c7b5"),2)
+			elif tool_kind=="farm":draw_line(tool+Vector2(6,-10),tool+Vector2(12,-5),Color("c0c7b5"),3)
 			else:draw_rect(Rect2(tool+Vector2(1,-13),Vector2(10,5)),Color("a6aea0"))
 
 		if tool_kind=="fish":

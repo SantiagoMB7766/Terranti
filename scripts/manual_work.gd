@@ -2,8 +2,9 @@ extends RefCounted
 const Clock=preload("res://scripts/game_clock.gd")
 const Craft=preload("res://scripts/crafting.gd")
 const Checks=preload("res://scripts/state_checks.gd")
-const DURATIONS={"food":4.0,"wood":6.0,"stone":8.0,"fish":6.0}
-const TASKS={"food":"Recolectar","wood":"Cortar madera","stone":"Extraer piedra","fish":"Pescar"}
+const Land=preload("res://scripts/land_use.gd")
+const DURATIONS={"food":4.0,"wood":6.0,"stone":8.0,"fish":6.0,"farm":6.0}
+const TASKS={"food":"Recolectar","wood":"Cortar madera","stone":"Extraer piedra","fish":"Pescar","farm":"Cultivar"}
 
 static func valid(v) -> bool:
 	if not v is Dictionary:return false
@@ -26,7 +27,12 @@ static func error(sim,job: String) -> String:
 	var available=availability(sim)
 	if not available.is_empty():return available
 	if not DURATIONS.has(job):return "Oficio desconocido."
-	var a=sim.player();var tile=1 if job=="wood" else 2 if job=="stone" else 3 if job=="fish" else 0
+	var a=sim.player()
+	if job=="farm":
+		if sim.Districts.outside(sim) or a.age<16 or sim.era_for(int(a.house))<2:return "El cultivo personal requiere un adulto y la agricultura desbloqueada en el poblado."
+		if Land.working_field(sim,a).is_empty():return "Acércate a un campo de cultivo terminado de tu clan."
+		return ""
+	var tile=1 if job=="wood" else 2 if job=="stone" else 3 if job=="fish" else 0
 	if job=="fish" and float(sim.s.crafting.fish.get(str(int(a.house)),100))<4:return "Quedan pocos peces. Deja que el agua se recupere."
 	for dy in range(-2,3):
 		for dx in range(-2,3):
@@ -38,6 +44,19 @@ static func apply(sim,job: String) -> String:
 	var message=error(sim,job)
 	if not message.is_empty():return message
 	var a=sim.player();a.work_period=Clock.work_period(sim);a.last_manual_work=sim.s.month;sim.s.last_job=sim.s.month
+	if job=="farm":
+		var field=Land.working_field(sim,a)
+		var season=0.65 if posmod(int(sim.s.month),12)>=9 else 1.0
+		var factor=float(Land.bonuses(sim,field).factor)*season
+		var food=roundi((4+mini(4,int(a.skills[0])))*factor)
+		var grain=2.0*factor
+		sim.guide_mark(sim.GUIDE_WORK);a.energy=maxf(0,float(a.energy)-12);a.skills[0]=minf(20,float(a.skills[0])+0.18)
+		if sim.can_govern():
+			if Craft.amount(sim,int(a.house),"tools")>=1:food+=1;Craft.add(sim,int(a.house),"tools",-0.05)
+			Craft.add(sim,int(a.house),"food",food);Craft.add(sim,int(a.house),"grain",grain)
+			return "Cosechas %d alimentos y %.1f de grano para el clan." % [food,grain]
+		sim.s.personal_food=float(sim.s.get("personal_food",0))+food;sim.s.support=minf(100,float(sim.s.get("support",0))+1)
+		return "Has trabajado para subsistir. Provisiones personales: %d." % int(sim.s.personal_food)
 	if job=="fish":
 		var key=str(int(a.house));sim.s.crafting.fish[key]=maxf(0,float(sim.s.crafting.fish.get(key,100))-4);job="food"
 	sim.guide_mark(sim.GUIDE_WORK);a.energy=maxf(0,float(a.energy)-12)
@@ -87,4 +106,4 @@ static func tool(sim,a: Dictionary) -> String:
 		for site in sim.s.buildings:
 			if site.house==a.house and site.progress<1 and Vector2(a.x,a.y).distance_to(Vector2(site.x+0.5,site.y+1.5))<2.5:return "hammer"
 		return ""
-	return {"Cortar madera":"wood","Extraer piedra":"stone","Construir":"hammer","Pescar":"fish"}.get(str(a.task),"")
+	return {"Cortar madera":"wood","Extraer piedra":"stone","Construir":"hammer","Pescar":"fish","Cultivar":"farm"}.get(str(a.task),"")
