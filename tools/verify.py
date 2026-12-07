@@ -47,7 +47,8 @@ def visual_captures_valid(folder):
     """Require a PNG from each requested screen, language and viewport."""
     screens=("simple_title","simple_village","simple_character","simple_resident",
              "regional_zoom","crop_beds","fishing","simple_settings",
-             "foreign_resident","foreign_chat","foreign_economy")
+             "foreign_resident","foreign_chat","foreign_economy",
+             "personal_farming","expedition_plan","expedition_shortfall")
     for screen in screens:
         for locale in ("es","en"):
             for size in ("1360x850","720x1280","1280x720"):

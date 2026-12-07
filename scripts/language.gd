@@ -20,17 +20,20 @@ static func use(code: String):
 			upper_catalog[str(source).to_upper()]=str(catalog[source]).to_upper()
 			lower_catalog[str(source).to_lower()]=str(catalog[source]).to_lower()
 			if "%" not in source:continue
-			var regex=RegEx.new();var expression="";var index=0
+			var regex=RegEx.new();var expression="";var index=0;var literal_count=0
 			while index<source.length():
-				if source.substr(index,2)=="%%":expression+="%";index+=2;continue
+				if source.substr(index,2)=="%%":expression+="%";literal_count+=1;index+=2;continue
 				if source[index]=="%" and index+1<source.length():
 					var end=index+1
 					while end<source.length() and source[end] in "0123456789.+-":end+=1
 					if end<source.length() and source[end] in "sdf":
 						expression+="(.+?)" if source[end]=="s" else "([-+]?\\d+)" if source[end]=="d" else "([-+]?\\d+(?:\\.\\d+)?)"
 						index=end+1;continue
-				var c=source[index];expression+=("\\"+c if c in ".^$*+?()[]{}|\\" else c);index+=1
-			if regex.compile("(?s)^"+expression+"$")==OK:patterns.append([regex,catalog[source]])
+				var c=source[index];expression+=("\\"+c if c in ".^$*+?()[]{}|\\" else c);index+=1;literal_count+=1
+			if regex.compile("(?s)^"+expression+"$")==OK:patterns.append([regex,catalog[source],literal_count,patterns.size()])
+		# Prefer a specific sentence over a broad "%s · %d" pattern.
+		# Preserve insertion order for equal literal coverage.
+		patterns.sort_custom(func(a,b):return a[2]>b[2] if a[2]!=b[2] else a[3]<b[3])
 
 static func text(value: String) -> String:
 	if locale=="es" or value.is_empty():return value
