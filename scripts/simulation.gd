@@ -780,7 +780,7 @@ func month():
 		if rel.status=="war":rel.grievance=minf(100,float(rel.grievance)+1)
 	if bool(s.economy.auto_jobs) and can_govern():_auto_jobs()
 	Civ.month(self);Fauna.month(self)
-	if player().age>=16:s.regent=0
+	_reconcile_regency()
 	if can_govern() and s.month>=s.next_event and s.pending.is_empty(): _create_dilemma()
 	_expire_requests()
 	if s.month%12==0:
@@ -905,7 +905,8 @@ func remember(a: Dictionary, text: String, mood: float = 0):
 
 func _cleanup():
 	for key in s.get("districts",{}).get("party",{}).keys():
-		if person(int(key)).is_empty() or person(int(key)).health<=0:s.districts.party.erase(key)
+		var companion=person(int(key))
+		if companion.is_empty() or companion.health<=0:s.districts.party.erase(key)
 	if bool(s.get("game_over",false)):return
 	var dead=[]
 	for a in s.agents:
@@ -943,14 +944,14 @@ func _cleanup():
 			else:
 				_succeed(successor,"Tras la muerte de "+a.name+", su descendiente "+successor.name+" hereda el gobierno.")
 				if successor.age<16:
-					for adult in s.agents:
-						if adult.house==s.house and adult.age>=18 and adult.health>0:s.regent=int(adult.id);break
+					_reconcile_regency()
 					log_event("El consejo establece una regencia hasta que "+successor.name+" cumpla dieciséis años.","succession")
 		s.agents.erase(a)
 		step_people.erase(int(a.id))
 	if absent_ruler:_replace_external_ruler()
 	if heir_lost:_update_dynastic_heir()
 	if not dead.is_empty():
+		_reconcile_regency()
 		for family in s.families:
 			if family.id==s.house:continue
 			if not person(int(family.leader)).is_empty():continue
@@ -1005,6 +1006,21 @@ func eligible_heirs() -> Array:
 	for child in living_children(int(s.player)):
 		if child.age>=16:out.append(child)
 	return out
+
+# Keep a living adult regent from the governing house while the ruler is a minor.
+# An empty council does not create a replacement resident.
+func _reconcile_regency():
+	var ruler=player()
+	if not can_govern() or ruler.is_empty() or ruler.health<=0 or ruler.age>=16:
+		s.regent=0
+		return
+	var current=person(int(s.get("regent",0)))
+	if not current.is_empty() and current.health>0 and current.age>=18 and int(current.house)==int(s.house):return
+	s.regent=0
+	for adult in s.agents:
+		if int(adult.house)==int(s.house) and adult.age>=18 and adult.health>0:
+			s.regent=int(adult.id)
+			break
 
 func _update_dynastic_heir():
 	var heirs=living_children(int(s.player))
@@ -1252,11 +1268,13 @@ func _bond_key(first: int, second: int) -> String:
 func social_bond(first: int, second: int) -> float:
 	return float(s.get("bonds",{}).get(_bond_key(first,second),0.0))
 
-func _bond_change(first: int, second: int, change: float):
-	if first==second:return
+func _bond_change(first: int, second: int, change: float) -> float:
+	if first==second:return social_bond(first,second)
 	var key=_bond_key(first,second)
-	if not s.bonds.has(key) and s.bonds.size()>=2400:return
-	s.bonds[key]=clampf(social_bond(first,second)+change,-100,100)
+	if not s.bonds.has(key) and s.bonds.size()>=2400:return 0.0
+	var updated=clampf(float(s.bonds.get(key,0.0))+change,-100,100)
+	s.bonds[key]=updated
+	return updated
 
 func social_contacts(id: int) -> Array:
 	var contacts=[]
@@ -1354,8 +1372,7 @@ func _social_month():
 			met[int(a.id)]=true;met[int(b.id)]=true
 			var affinity=Mind.encounter(a,b)
 			var before=social_bond(int(a.id),int(b.id))
-			_bond_change(int(a.id),int(b.id),affinity)
-			var after=social_bond(int(a.id),int(b.id))
+			var after=_bond_change(int(a.id),int(b.id),affinity)
 			if before<35 and after>=35:
 				remember(a,"Se ha hecho amigo de "+b.name+".",3)
 				remember(b,"Se ha hecho amigo de "+a.name+".",3)
