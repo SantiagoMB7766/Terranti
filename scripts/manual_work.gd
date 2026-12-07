@@ -50,6 +50,14 @@ static func nearest_walkable(sim,accepts: Callable) -> Vector2:
 			seen[other]=1;queue[tail]=other;tail+=1
 	return Vector2(-1,-1)
 
+# One traversal finds a reachable exit rather than running A* for each
+# of the 44/64 border cells. The final movement still uses the normal A*.
+static func border_target(sim,direction: Vector2i) -> Vector2:
+	if direction not in CARDINAL:return Vector2(-1,-1)
+	var horizontal=direction.x!=0
+	var edge=(0 if direction.x<0 else int(sim.W)-1) if horizontal else (0 if direction.y<0 else int(sim.H)-1)
+	return nearest_walkable(sim,func(cell):return int(cell.x if horizontal else cell.y)==edge)
+
 static func valid(v) -> bool:
 	if not v is Dictionary:return false
 	if v.is_empty():return true

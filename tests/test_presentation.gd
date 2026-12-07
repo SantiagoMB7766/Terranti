@@ -30,6 +30,9 @@ func button_with_source(node,source: String) -> Button:
 		var found=button_with_source(child,source)
 		if found!=null:return found
 	return null
+func Language_text_absent(node,source: String) -> bool:
+	return not app.Language.text(source) in texts(node)
+
 func collect(node):
 	if node.has_meta("lang_text"):
 		var source=node.get_meta("lang_text").source
@@ -77,6 +80,7 @@ func run():
 			app._close_dialog();app.paused=true
 			app._open_tab("Más");await settle();app.Language.refresh(app)
 			check(button_with_source(app.side,"Habitantes y oficios")!=null and button_with_source(app.side,"Ajustes")!=null,"More menu exposes resident and settings navigation")
+			check(Language_text_absent(app.side,"EXPLORACIÓN"),"Locked exploration does not leave an empty section")
 			await capture("minimal_more_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
 			app._hide_context()
 			var npc_id=int(app.sim.s.agents[4].id)
@@ -174,7 +178,7 @@ func run():
 			if locale=="en":collect(app)
 			await capture("simple_settings_%s_%dx%d" % [locale,dimensions.x,dimensions.y])
 			var conversation_settings=button_with_source(app.modal,"Configurar conversaciones")
-			check(conversation_settings!=null,"Conversation configuration is one action from settings")
+			check(conversation_settings!=null and conversation_settings.get_global_rect().position.y<100,"Conversation configuration is visible at the top of settings")
 			if conversation_settings!=null:conversation_settings.pressed.emit()
 			await settle();app.Language.refresh(app)
 			check(button_with_source(app.modal,"Buscar modelos instalados")!=null and button_with_source(app.modal,"Preparar y probar modelo")!=null,"Dedicated AI settings retain model discovery and preparation")
