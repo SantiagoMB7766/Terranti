@@ -80,4 +80,12 @@ func run():
 	check(Art.herd_texture(0).get_image().get_data()!=Art.herd_texture(8).get_image().get_data(),"Empty and occupied pens have visibly different textures")
 	check(is_same(Art.herd_texture(8),Art.herd_texture(99)) and Art.herd_texture(8).get_size()==Vector2(84,56),"Pen textures are cached and occupancy is bounded")
 	check(sim.validate(JSON.parse_string(JSON.stringify(sim.s))),"Rural bonuses require no incompatible save schema")
+	var report=sim.settlement_report()
+	check(report.capacity==8+sim._built_count("tent",int(sim.s.house))*8 and report.works==sim.s.buildings.filter(func(b):return b.house==sim.s.house and b.progress<1).size(),"Single building scan preserves housing capacity and work count")
+	var old_state=sim.s.duplicate(true)
+	check(sim.placement_error("unknown",Vector2(20,20))=="Construcción desconocida." and not sim.placement_error("tent",Vector2(INF,20)).is_empty() and sim.s==old_state,"Invalid placement is read-only and rejects nonfinite positions")
+	worker.x=35.5;worker.y=30.5
+	check(Land.working_field(sim,worker)==farm,"Field interaction includes the exact three-tile boundary")
+	worker.x=35.51
+	check(Land.working_field(sim,worker).is_empty(),"Field interaction rejects just beyond its range")
 	print("TERRANTI_ALPHA17_DONE checks=%d failures=%d" % [checks,failures]);quit(1 if failures else 0)

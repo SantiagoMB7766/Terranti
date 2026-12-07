@@ -31,12 +31,15 @@ static func bonuses(sim,site: Dictionary) -> Dictionary:
 	var water=false;var store=false
 	for y in range(maxi(0,int(site.y)-3),mini(sim.H,int(site.y)+3)):
 		for x in range(maxi(0,int(site.x)-3),mini(sim.W,int(site.x)+4)):
-			if int(sim.s.terrain[y*sim.W+x])==3:water=true
+			if int(sim.s.terrain[y*sim.W+x])==3:water=true;break
+		if water:break
+	var center=Vector2(site.x,site.y)
 	for building in sim.s.buildings:
-		if building.kind=="granary" and building.house==site.house and building.progress>=1 and Vector2(building.x,building.y).distance_to(Vector2(site.x,site.y))<=7:store=true
+		if building.kind=="granary" and building.house==site.house and building.progress>=1 and Vector2(building.x,building.y).distance_squared_to(center)<=49:store=true;break
 	return {"water":water,"granary":store,"factor":1.0+(0.2 if water else 0.0)+(0.15 if store else 0.0)}
 
 static func working_field(sim,a: Dictionary) -> Dictionary:
+	var origin=Vector2(a.x,a.y)
 	for site in sim.s.buildings:
-		if site.kind=="farm" and site.house==a.house and site.progress>=1 and Vector2(a.x,a.y).distance_to(Vector2(site.x+0.5,site.y+0.5))<=3:return site
+		if site.kind=="farm" and site.house==a.house and site.progress>=1 and origin.distance_squared_to(Vector2(site.x+0.5,site.y+0.5))<=9:return site
 	return {}
