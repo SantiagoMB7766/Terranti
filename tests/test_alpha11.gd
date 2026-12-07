@@ -25,6 +25,24 @@ func run():
 	check(not sim.s.game_over and int(sim.s.player)==minor and int(sim.s.regent)>0,"A living minor child inherits under regency")
 	check(sim.validate(sim.s),"Regency is a valid saved state")
 	check(sim.attack().begins_with("Durante"),"A minor ruler cannot exploit combat immunity")
+	var former_regent=int(sim.s.regent)
+	sim.person(former_regent).health=0;sim._cleanup()
+	var new_regent=sim.person(int(sim.s.regent))
+	check(not new_regent.is_empty() and int(new_regent.id)!=former_regent and new_regent.health>0 and new_regent.age>=18 and int(new_regent.house)==int(sim.s.house),"A deceased regent is replaced by a real adult of the governing house")
+	var regency_reload=Sim.new()
+	check(regency_reload.restore(JSON.parse_string(JSON.stringify(sim.s))) and int(regency_reload.s.regent)==int(sim.s.regent),"Replacement regency survives a save roundtrip")
+	var stable_regent=int(sim.s.regent)
+	sim._reconcile_regency()
+	check(int(sim.s.regent)==stable_regent,"Repeated reconciliation preserves a valid regent")
+	sim.player().age=16;sim._reconcile_regency()
+	check(int(sim.s.regent)==0,"Coming of age ends regency")
+	sim.player().age=12
+	for adult in sim.s.agents:
+		if int(adult.house)==int(sim.s.house) and adult.age>=18:adult.age=15
+	var regency_population=sim.s.agents.size()
+	sim._reconcile_regency()
+	check(int(sim.s.regent)==0 and sim.s.agents.size()==regency_population,"No adult council member means no invented regent")
+
 	sim=fresh()
 	for id in sim.player().children:sim.person(int(id)).health=0
 	sim.player().health=0;sim._cleanup()
@@ -82,6 +100,18 @@ func run():
 	check(born and not newborn.is_empty() and newborn.parents==[birth_parent.id,birth_partner.id] and int(newborn.generation)==6,"A new real child restores the heir and inherits the later parent generation")
 	check(born and sim.s.resources.food==94 and birth_partner.memories[0].text.begins_with("Nació"),"Birth consumes provisions once and is remembered by both parents")
 	check(not sim._try_player_birth(),"A second immediate birth is prevented")
+	# Relationship updates return the value actually committed, including capacity limits.
+	sim=fresh()
+	var bond_a=int(sim.s.agents[4].id);var bond_b=int(sim.s.agents[5].id)
+	check(sim._bond_change(bond_a,bond_b,150)==100 and sim.social_bond(bond_b,bond_a)==100,"Relationship update returns its clamped symmetric value")
+	check(sim._bond_change(bond_b,bond_a,-250)==-100 and sim.social_bond(bond_a,bond_b)==-100,"Negative relationship changes are clamped")
+	var bond_count=sim.s.bonds.size()
+	sim._bond_change(bond_a,bond_a,30)
+	check(sim.s.bonds.size()==bond_count,"Self relationships do not allocate a bond")
+	for index in range(2400-bond_count):sim.s.bonds["test:"+str(index)]=0.0
+	var other_bond=int(sim.s.agents[6].id)
+	check(sim._bond_change(bond_a,other_bond,20)==0 and sim.s.bonds.size()==2400,"A full relationship table refuses new links")
+	check(sim._bond_change(bond_a,bond_b,10)==-90,"Existing links still update when the table is full")
 	# Compare the linear maximum with a separately sorted eligible list.
 	sim=fresh()
 	var subject=sim.s.agents[4]
