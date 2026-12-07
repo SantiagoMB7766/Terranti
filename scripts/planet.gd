@@ -270,7 +270,7 @@ static func dispatch(sim,target: String,kind: String="explore",clan: int=0,expec
 	if not plan.error.is_empty():return plan.error
 	var people=plan.people;var travel_time=plan.duration;var cost=plan.cost
 	if (not expected_people.is_empty() and expected_people!=people) or (expected_cost>=0 and expected_cost!=cost):
-		return "La expedición ha cambiado. Revisa el plan antes de confirmar."
+		return "El plan de expedición ha cambiado. Revisa antes de confirmar."
 	sim.s.resources.food-=cost;sim.s.resources.wood-=5
 	if kind=="campaign":
 		var enemy=sim.s.planet.regions[target].clans[clan]

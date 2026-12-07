@@ -31,21 +31,21 @@ jobs:
           set -euo pipefail
           version=4.7.2-stable
           asset="Godot_v${version}_linux.x86_64.zip"
-          # The expected filename, host and version are fixed; require the
-          # official GitHub release's SHA-256 digest rather than trust a ZIP blindly.
+          # Pin the official release asset digest so every run verifies
+          # exactly the same bytes without querying the rate-limited API.
+          # Source: https://api.github.com/repos/godotengine/godot-builds/releases/tags/4.7.2-stable
+          digest="cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4"
           work="$(mktemp -d "$RUNNER_TEMP/godot.XXXXXX")"
-          curl --fail --silent --show-error --location --retry 2 --max-time 60 \
-            "https://api.github.com/repos/godotengine/godot-builds/releases/tags/$version" \
-            -o "$work/release.json"
-          digest="$(python3 -c 'import json,sys,re; a=[x for x in json.load(open(sys.argv[1]))["assets"] if x["name"]==sys.argv[2]]; assert len(a)==1; d=a[0]["digest"]; assert re.fullmatch("sha256:[0-9a-f]{64}",d); print(d[7:])' "$work/release.json" "$asset")"
-          curl --fail --silent --show-error --location --retry 2 --max-time 180 \
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --retry-all-errors --retry-delay 2 --max-time 180 --retry-max-time 240 \
             "https://github.com/godotengine/godot-builds/releases/download/$version/$asset" \
             -o "$work/$asset"
           printf '%s  %s\n' "$digest" "$work/$asset" | sha256sum --check
           unzip -q "$work/$asset" -d "$work"
           engine="$work/Godot_v${version}_linux.x86_64"
           chmod +x "$engine"
-          "$engine" --version
+          actual_version="$("$engine" --version)"
+          printf '%s\n' "$actual_version"
+          [[ "$actual_version" == 4.7.2.stable.official.* ]]
           echo "GODOT_BIN=$engine" >> "$GITHUB_ENV"
       - name: Runtime and visual checks
         env:

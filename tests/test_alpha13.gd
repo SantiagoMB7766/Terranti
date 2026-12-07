@@ -116,7 +116,10 @@ func run():
    if probability<0 or probability>1 or probability>prior+0.00000001:valid_probability=false
    prior=probability
  check(valid_probability,"Victory probability remains bounded and monotonically decreasing with defence")
- check(not Planet.dispatch(load,"PRT","campaign",1,report.people,report.cost+1).begins_with("La expedición") and load.s==before_campaign,"Stale confirmed cost does not charge or send troops")
+ var stale_message=Planet.dispatch(load,"PRT","campaign",1,report.people,report.cost+1)
+ check(stale_message=="El plan de expedición ha cambiado. Revisa antes de confirmar." and load.s==before_campaign,"Stale confirmed cost does not charge or send troops")
+ stale_message=Planet.dispatch(load,"PRT","campaign",1,report.people.slice(0,2),report.cost)
+ check(stale_message=="El plan de expedición ha cambiado. Revisa antes de confirmar." and load.s==before_campaign,"Stale troop selection does not charge or send replacements")
  result=Planet.dispatch(load,"PRT","campaign",1,report.people,report.cost)
  check(result.begins_with("La expedición") and victim.status=="war" and load.s.planet.missions[0].people==report.people,"A foreign campaign deploys exactly the previewed soldiers and declares the conflict")
  Planet.tick(load,float(load.s.planet.missions[0].remaining)+1)
