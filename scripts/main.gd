@@ -132,9 +132,10 @@ func _ready():
 	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 	preferences.load_settings()
 	Language.use(str(preferences.values.language))
-	# This policy is temporary, for alpha testing only.
-	smoke_mode=smoke_mode or "--smoke-ui" in OS.get_cmdline_user_args()
-	var fresh_start=smoke_mode or "--keep-saves" in OS.get_cmdline_user_args() or Save.reset_playtest()
+	# Preserve stories on ordinary launches, including every exported build.
+	var args=OS.get_cmdline_user_args()
+	smoke_mode=smoke_mode or "--smoke-ui" in args
+	var fresh_start=not Save.playtest_reset_requested(args,smoke_mode,OS.has_feature("editor")) or Save.reset_playtest()
 	
 	Engine.max_fps=30 if preferences.values.eco else 60
 	get_tree().root.content_scale_factor=1.13 if preferences.values.large_text else 1.0
@@ -313,7 +314,7 @@ func _main_menu():
 	var languages=_hbox(col,8);languages.alignment=BoxContainer.ALIGNMENT_CENTER
 	for entry in [["es","Español"],["en","English"]]:
 		var code=str(entry[0]);var button=_button(languages,entry[1],func():_language(code));button.custom_minimum_size=Vector2(100,34);button.disabled=code==Language.locale
-	var version=_label(col,"Alfa 0.21 · Las partidas se borran al reiniciar" if not smoke_mode and "--keep-saves" not in OS.get_cmdline_user_args() else "Alfa 0.21",11,MUTED);version.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;version.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	var version=_label(col,"Alfa 0.21 · Las partidas se borran al reiniciar" if Save.playtest_reset_requested(OS.get_cmdline_user_args(),smoke_mode,OS.has_feature("editor")) else "Alfa 0.21",11,MUTED);version.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;version.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	_responsive_title()
 	Language.refresh(self)
 

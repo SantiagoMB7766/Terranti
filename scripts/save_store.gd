@@ -156,7 +156,11 @@ static func delete_slot(slot: int, directory: String="user://saves") -> bool:
 				last_error="No se pudo borrar uno de los archivos de esta historia.";return false
 	return true
 
-# Temporary alpha policy requested by the owner: only the three known slots.
+# Destructive playtest resets are opt-in and never available in exported builds.
+static func playtest_reset_requested(args: PackedStringArray,smoke: bool,editor: bool) -> bool:
+	return editor and not smoke and "--reset-playtest" in args and "--keep-saves" not in args
+
+# Only the three known slots are affected by an explicit playtest reset.
 static func reset_playtest(directory: String="user://saves") -> bool:
 	var failed=false
 	for slot in [1,2,3]:
