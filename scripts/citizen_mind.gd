@@ -26,8 +26,9 @@ static func valid(m) -> bool:
 	return m.grievance>=0 and m.grievance<=100 and m.subject>=0 and m.since>=0 and m.last_social>=-1
 
 static func choose_goal(a: Dictionary, grievance: float, authority: float) -> String:
-	if a.age<16:return "knowledge"
+	# Immediate survival takes precedence at every age.
 	if a.hunger>=75 or a.health<55:return "security"
+	if a.age<16:return "knowledge"
 	var family=20.0+minf(24.0,a.children.size()*8.0)+(12.0 if int(a.partner)>0 else 0.0)+float(a.traits[2])*12.0
 	var scores={"security":22.0+(100.0-float(a.health))*0.45+float(a.hunger)*0.23+(1.0-float(a.traits[0]))*8.0,"family":family,"craft":24.0+maxf(float(a.skills[0]),float(a.skills[1]))*1.6+float(a.traits[3])*16.0,"knowledge":18.0+float(a.traits[1])*35.0+float(a.skills[3])*1.4,"community":22.0+float(a.traits[2])*32.0,"influence":12.0+float(a.get("ambition",0.5))*33.0+grievance*0.24+maxf(0.0,50.0-authority)*0.30}
 	var best="security"

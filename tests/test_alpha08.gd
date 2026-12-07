@@ -24,6 +24,19 @@ func run():
 	a.hunger=90.0
 	Mind.monthly(a,2,75.0,2)
 	check(a.mind.goal=="security" and a.mind.grievance>0,"Urgent need changes goal and grievances")
+	# Children's goals obey the same survival override, without assigning
+	# adult work or bypassing the existing six-month stability rule.
+	var child=a.duplicate(true);child.age=12;child.hunger=20.0;child.health=100.0
+	child.mind=Mind.fresh(child,0)
+	check(child.mind.goal=="knowledge","Healthy children prioritize learning")
+	child.hunger=75.0;Mind.monthly(child,1,75.0,1)
+	check(child.mind.goal=="security" and child.mind.since==1,"A hungry child prioritizes survival immediately")
+	child.hunger=20.0;Mind.monthly(child,2,75.0,1)
+	check(child.mind.goal=="security","Recovered children retain the normal goal stability interval")
+	Mind.monthly(child,7,75.0,1)
+	check(child.mind.goal=="knowledge" and child.mind.since==7,"Recovered children return to learning after the stability interval")
+	child.health=54.0;Mind.monthly(child,8,75.0,1)
+	check(child.mind.goal=="security","Poor health overrides a child's learning goal")
 	var food_job={"task":"Recolectar","role":"Recolector","resource":"food"}
 	check(Mind.job_score(a,food_job,{"food":0.0},16)>Mind.job_score(a,food_job,{"food":150.0},16),"Actual shortage changes utility")
 	a.hunger=10.0;b.hunger=80.0;a.mood=70.0;b.mood=70.0
