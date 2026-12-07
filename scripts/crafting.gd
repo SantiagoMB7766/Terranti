@@ -80,9 +80,22 @@ static func set_herd(sim,house: int,count: int):
 static func herd_feed(count: int) -> int:
 	return ceili(count/4.0)
 
+static func herd_available(sim,house: int) -> int:
+	var pending=0
+	for job in sim.s.crafting.jobs.values():
+		if int(job.house)==house and job.recipe=="tend_herd":pending+=1
+	return maxi(0,herd_count(sim,house)-pending-BREEDING_RESERVE)
+
 static func herd_report(sim,house: int) -> Dictionary:
 	var count=herd_count(sim,house)
-	return {"count":count,"capacity":herd_capacity(sim,house),"feed":herd_feed(count)}
+	return {"count":count,"capacity":herd_capacity(sim,house),"feed":herd_feed(count),"available":herd_available(sim,house)}
+
+# Allocate one surplus animal outside the breeding herd. The existing
+# caravan vehicle records the draft animal and its travel feed separately.
+static func allocate_draft_animal(sim,house: int) -> bool:
+	if herd_available(sim,house)<1:return false
+	set_herd(sim,house,herd_count(sim,house)-1)
+	return true
 
 static func herd_month(sim,house: int):
 	var capacity=herd_capacity(sim,house)
@@ -121,11 +134,7 @@ static func error(sim,house: int,id: String) -> String:
 	if recipe.has("tech") and not sim.Civ.has_tech(sim,house,recipe.tech):return "Investiga "+Catalog.TECHS[recipe.tech].name+"."
 	if sim.era_for(house)<int(recipe.era):return "Se abre en "+Catalog.ERAS[int(recipe.era)]+"."
 	if sim._built_count(recipe.building,house)==0:return "Necesita "+sim.building_label(recipe.building,house)+" terminado."
-	if id=="tend_herd":
-		var pending=0
-		for job in sim.s.crafting.jobs.values():
-			if int(job.house)==house and job.recipe==id:pending+=1
-		if herd_count(sim,house)-pending<=BREEDING_RESERVE:return "El rebaño necesita conservar dos animales para reproducirse."
+	if id=="tend_herd" and herd_available(sim,house)<1:return "El rebaño necesita conservar dos animales para reproducirse."
 	for key in recipe.inputs:
 		if amount(sim,house,key)<float(recipe.inputs[key]):return "Falta "+material_label(key)+"."
 	return ""

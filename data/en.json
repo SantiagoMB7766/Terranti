@@ -1118,5 +1118,8 @@
   "Necesitas 6 de grano y 4 alimentos para incorporar ganado.": "You need 6 grain and 4 food to acquire livestock.",
   "Incorporas dos animales al rebaño.": "You add two animals to the herd.",
   "El rebaño necesita conservar dos animales para reproducirse.": "The herd needs to retain two animals for breeding.",
-  "Alberga ganado. Los pastores consumen grano y aprovechan animales para obtener alimento y pieles.": "Houses livestock. Shepherds use grain and animals to produce food and hides."
+  "Alberga ganado. Los pastores consumen grano y aprovechan animales para obtener alimento y pieles.": "Houses livestock. Shepherds use grain and animals to produce food and hides.",
+  "Animales disponibles para trabajo o transporte: %d": "Animals available for work or transport: %d",
+  "Necesitas un animal disponible, aparte de los reproductores y los trabajos reservados.": "You need an available animal, excluding breeding animals and reserved work.",
+  "Preparar buey y carreta · 1 animal, 30 madera, 2 herramientas y 8 grano": "Prepare ox cart · 1 animal, 30 wood, 2 tools and 8 grain"
 }
