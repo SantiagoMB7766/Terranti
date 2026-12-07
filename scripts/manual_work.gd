@@ -106,4 +106,5 @@ static func tool(sim,a: Dictionary) -> String:
 		for site in sim.s.buildings:
 			if site.house==a.house and site.progress<1 and Vector2(a.x,a.y).distance_to(Vector2(site.x+0.5,site.y+1.5))<2.5:return "hammer"
 		return ""
-	return {"Cortar madera":"wood","Extraer piedra":"stone","Construir":"hammer","Pescar":"fish","Cultivar":"farm"}.get(str(a.task),"")
+	if a.task=="Cultivar":return "farm" if not Land.working_field(sim,a).is_empty() else ""
+	return {"Cortar madera":"wood","Extraer piedra":"stone","Construir":"hammer","Pescar":"fish"}.get(str(a.task),"")

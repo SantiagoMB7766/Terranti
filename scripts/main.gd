@@ -869,8 +869,12 @@ func _building_card(id: int):
 		_paragraph(side,"Producción: +%d%% · Agua: %s · Granero: %s" % [roundi((bonus.factor-1)*100),"Sí" if bonus.water else "No","Sí" if bonus.granary else "No"],14,GOLD)
 		if not Districts.outside(sim) and int(b.house)==int(sim.player().house) and sim.player().age>=16 and sim.era_for(int(b.house))>=2:
 			_button(side,"Trabajar este campo",func():
-				if Manual.error(sim,"farm").is_empty():_notify(Manual.start(sim,"farm"));_refresh_side()
-				else:_gather_at("farm",Vector2(b.x,b.y)+Vector2(0.5,0.5)))
+				var available=Manual.availability(sim)
+				if not available.is_empty():_notify(available);return
+				var point=Vector2(b.x,b.y)+Vector2(0.5,0.5)
+				var p=sim.player()
+				if Vector2(p.x,p.y).distance_to(point)<=3.0:_notify(Manual.start(sim,"farm"));_refresh_side()
+				else:_gather_at("farm",point))
 	if b.progress<1.0 and int(b.house)==int(sim.s.house):
 		_button(side,"Ayudar en la obra",func():_notify(sim.help_construction());_refresh_side())
 		var refund=sim.construction_refund(id)

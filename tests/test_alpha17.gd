@@ -30,6 +30,10 @@ func run():
 	check(is_equal_approx(sim.Craft.amount(sim,1,"grain")-grain,0.16*1.35),"The adjacency bonus affects actual produced grain")
 	worker.x=10;worker.y=20;grain=sim.Craft.amount(sim,1,"grain");sim._work(worker,1)
 	check(sim.Craft.amount(sim,1,"grain")==grain,"A farmer cannot produce from a missing or distant field")
+	worker.path=[];worker.pi=0
+	check(sim.Manual.tool(sim,worker).is_empty(),"A farmer without a nearby field does not animate a hoe")
+	worker.x=32.5;worker.y=30.5
+	check(sim.Manual.tool(sim,worker)=="farm","A stationary farmer at a field animates a hoe")
 	# Personal harvests use the same field bonuses and existing timed action.
 	var p=sim.player();p.x=32.5;p.y=30.5;p.energy=100.0;p.skills[0]=0.0
 	check(not sim.Manual.error(sim,"farm").is_empty(),"Personal cultivation is locked before agriculture")
