@@ -849,19 +849,25 @@ func _depose(challenger: Dictionary):
 func _form_households():
 	# Partnerships emerge once a year. Close family cannot pair with one another.
 	var adults=[]
+	var adults_by_house={}
 	for a in s.agents:
 		if a.age>=18.0-0.00001 and a.age<50 and a.health>0 and not Planet.away(self,int(a.id)):
 			var partner=person(int(a.partner))
-			if partner.is_empty() or partner.health<=0:a.partner=0;adults.append(a)
+			if partner.is_empty() or partner.health<=0:
+				a.partner=0;adults.append(a)
+				var house=int(a.house)
+				if not adults_by_house.has(house):adults_by_house[house]=[]
+				adults_by_house[house].append(a)
 	adults.sort_custom(func(a,b):return a.id!=b.id and (a.id==s.player or (b.id!=s.player and a.age<b.age)))
 	for a in adults:
 		if a.partner!=0:continue
-		var candidate=_best_household_candidate(a,adults)
+		var candidate=_best_household_candidate(a,adults_by_house[int(a.house)])
 		if not candidate.is_empty():_pair(a,candidate)
 	# A small stream of families keeps the settlement alive between reigns.
 	var population=0
+	var player_house=int(player().house) if s.exiled else int(s.house)
 	for a in s.agents:
-		if a.house==s.house or (s.exiled and a.house==player().house):population+=1
+		if a.house==s.house or a.house==player_house:population+=1
 	if population>=8+_built_count("tent",int(s.house))*8 or s.resources.food<75 or s.agents.size()>=90:return
 	for a in s.agents.duplicate():
 		if a.house!=s.house or a.partner==0 or a.age<19 or a.age>48 or a.id==s.player or a.health<=0 or Planet.away(self,int(a.id)):continue
@@ -1602,20 +1608,30 @@ func _rival_stock(house: int) -> Dictionary:
 	if not s.rival_stocks.has(key):s.rival_stocks[key]={"food":65.0,"wood":35.0,"stone":15.0,"knowledge":0.0}
 	return s.rival_stocks[key]
 
+# A transient partition of living residents, preserving simulation order.
+func _living_residents_by_house() -> Dictionary:
+	var groups={}
+	for a in s.agents:
+		if a.health<=0:continue
+		var house=int(a.house)
+		if not groups.has(house):groups[house]=[]
+		groups[house].append(a)
+	return groups
+
 func _rival_month():
 	# Rival residents bring goods to their own stockpiles. Their councils invest locally.
+	var groups=_living_residents_by_house()
 	for rel in s.relations:
 		var house=int(rel.house)
 		var stock=_rival_stock(house)
-		var population=0
-		var workers=[]
-		for a in s.agents:
-			if int(a.house)!=house or a.health<=0:continue
-			population+=1
-			if a.age>=16 and a.role not in ["Guardián","Gobernante"] and not Planet.away(self,int(a.id)):workers.append(a)
+		var residents=groups.get(house,[])
+		var population=residents.size()
 		if population==0:continue
+		var workers=[]
+		for a in residents:
+			if a.age>=16 and a.role not in ["Guardián","Gobernante"] and not Planet.away(self,int(a.id)):workers.append(a)
 		_assign_rival_service(house,workers)
-		if s.month%12==0 and rel.status!="war":_rival_birth(house,population,stock)
+		if s.month%12==0 and rel.status!="war":_rival_birth(house,population,stock,residents)
 		# A small background harvest represents domestic plots outside the visible fields.
 		stock.food+=float(workers.size())*0.7*float(s.region.fertility)
 		if s.month%6!=0 or rel.status=="war" or s.buildings.size()>=165:continue
@@ -1625,7 +1641,7 @@ func _rival_month():
 		if unfinished or workers.is_empty():continue
 		var kind=_rival_build_priority(house,population,stock)
 		if kind.is_empty():continue
-		var cost=building_costs()[kind]
+		var cost=Catalog.building(kind).cost
 		if stock.wood<cost[0] or stock.stone<cost[1]:continue
 		var center=home(house)
 		var built=false
@@ -1648,9 +1664,12 @@ func _rival_month():
 				log_event(s.families[house-1].name+" comienza una obra propia.","world")
 				built=true;break
 
-func _rival_birth(house: int,population: int,stock: Dictionary):
+func _rival_birth(house: int,population: int,stock: Dictionary,residents: Array=[]):
 	if population>=8+_built_count("tent",house)*8 or s.agents.size()>=90 or stock.food<35:return
-	for a in s.agents.duplicate():
+	# The indexed loop visits only the original residents; the birth ends it.
+	var candidates=s.agents if residents.is_empty() else residents
+	for i in range(candidates.size()):
+		var a=candidates[i]
 		if a.house!=house or a.health<=0 or a.age<19 or a.age>48 or a.partner<=a.id or Planet.away(self,int(a.id)):continue
 		var b=person(int(a.partner))
 		if b.is_empty() or b.health<=0 or b.house!=house or b.age<19 or b.age>48 or Planet.away(self,int(b.id)) or s.month-maxi(int(a.last_birth),int(b.last_birth))<36:continue
@@ -1973,34 +1992,43 @@ func restore(raw) -> bool:
 	return true
 
 
+# Local counts are rebuilt only when a council chooses its next structure.
+func _completed_building_counts(house: int) -> Dictionary:
+	var counts={}
+	for b in s.buildings:
+		if int(b.house)==house and float(b.progress)>=1:
+			counts[b.kind]=int(counts.get(b.kind,0))+1
+	return counts
+
 func _rival_build_priority(house: int, population: int, stock: Dictionary) -> String:
 	var candidates=[]
+	var counts=_completed_building_counts(house)
 	var era=Civ.era_for(self,house)
 	for kind in ["loom","dyeworks","archery_range","stone_store"]:
-		if Civ.building_error(self,kind,house).is_empty() and _built_count(kind,house)==0:candidates.append(kind)
-	if _built_count("toolbench",house)==0:candidates.append("toolbench")
-	if stock.food<population*3 and _built_count("hunter_lodge",house)==0:candidates.append("hunter_lodge")
+		if Civ.building_error(self,kind,house).is_empty() and int(counts.get(kind,0))==0:candidates.append(kind)
+	if int(counts.get("toolbench",0))==0:candidates.append("toolbench")
+	if stock.food<population*3 and int(counts.get("hunter_lodge",0))==0:candidates.append("hunter_lodge")
 	if era>=2:
-		if _built_count("pottery_kiln",house)==0:candidates.append("pottery_kiln")
-		if _built_count("granary",house)==0:candidates.append("granary")
-	if era>=3 and _built_count("smelter",house)==0:candidates.append("smelter")
-	if era>=4 and _built_count("forge",house)==0:candidates.append("forge")
+		if int(counts.get("pottery_kiln",0))==0:candidates.append("pottery_kiln")
+		if int(counts.get("granary",0))==0:candidates.append("granary")
+	if era>=3 and int(counts.get("smelter",0))==0:candidates.append("smelter")
+	if era>=4 and int(counts.get("forge",0))==0:candidates.append("forge")
 	for fire in s.society.fires:
-		if fire.house==house and _built_count("firepost",house)==0:candidates.append("firepost");break
+		if fire.house==house and int(counts.get("firepost",0))==0:candidates.append("firepost");break
 	for case in s.society.cases:
-		if case.house==house and case.status=="open" and era>=6 and _built_count("prison",house)==0:candidates.append("prison");break
-	if era>=2 and (_built_count("farm",house)==0 or (stock.food<population*3 and _built_count("farm",house)<3)):candidates.push_front("farm")
-	if population>=7+_built_count("tent",house)*8:candidates.append("tent")
-	if _built_count("woodcamp",house)==0:candidates.append("woodcamp")
-	if _built_count("quarry",house)==0:candidates.append("quarry")
-	if _built_count("store",house)==0 and stock.food>population*5:candidates.append("store")
-	if _built_count("watchtower",house)==0 and float(relation(house).get("grievance",0))>=20:candidates.append("watchtower")
-	if era>=2 and _built_count("infirmary",house)==0:candidates.append("infirmary")
-	if era>=6 and _built_count("school",house)==0:candidates.append("school")
-	if era>=9 and _built_count("power",house)==0:candidates.append("power")
-	if era>=8 and _built_count("laboratory",house)==0:candidates.append("laboratory")
+		if case.house==house and case.status=="open" and era>=6 and int(counts.get("prison",0))==0:candidates.append("prison");break
+	if era>=2 and (int(counts.get("farm",0))==0 or (stock.food<population*3 and int(counts.get("farm",0))<3)):candidates.push_front("farm")
+	if population>=7+int(counts.get("tent",0))*8:candidates.append("tent")
+	if int(counts.get("woodcamp",0))==0:candidates.append("woodcamp")
+	if int(counts.get("quarry",0))==0:candidates.append("quarry")
+	if int(counts.get("store",0))==0 and stock.food>population*5:candidates.append("store")
+	if int(counts.get("watchtower",0))==0 and float(relation(house).get("grievance",0))>=20:candidates.append("watchtower")
+	if era>=2 and int(counts.get("infirmary",0))==0:candidates.append("infirmary")
+	if era>=6 and int(counts.get("school",0))==0:candidates.append("school")
+	if era>=9 and int(counts.get("power",0))==0:candidates.append("power")
+	if era>=8 and int(counts.get("laboratory",0))==0:candidates.append("laboratory")
 	for kind in candidates:
-		var cost=building_costs()[kind]
+		var cost=Catalog.building(kind).cost
 		if stock.wood>=cost[0] and stock.stone>=cost[1] and Civ.building_error(self,kind,house).is_empty():return kind
 	return ""
 
