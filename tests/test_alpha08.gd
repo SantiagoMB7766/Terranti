@@ -31,7 +31,7 @@ func run():
 	var equivalent=true;var observed={}
 	for index in range(1024):
 		var profile={"age":generator.randf_range(0,90),"hunger":generator.randf_range(0,100),"health":generator.randf_range(0,100),"traits":[],"skills":[],"children":[],"partner":index%2,"ambition":generator.randf()}
-		for trait in range(4):
+		for trait_index in range(4):
 			profile.traits.append(generator.randf());profile.skills.append(generator.randf_range(0,20))
 		for child_index in range(index%5):profile.children.append(child_index+1)
 		var grievance=generator.randf_range(0,100);var authority=generator.randf_range(0,100)
