@@ -55,6 +55,33 @@ func run():
 	check(int(sim.s.heir)==inherited_id and int(sim.s.ruler)==independent_ruler and int(sim.s.seed)==world_seed,"Citizen succession discovers the next real generation without changing the world or its ruler")
 	sim.player().health=0;sim._cleanup()
 	check(int(sim.s.player)==inherited_id and int(sim.s.heir)==0 and sim.s.exiled and not sim.s.game_over,"A second citizen succession continues the same dynasty without taking the crown")
+	# Compare the linear maximum with a separately sorted eligible list.
+	sim=fresh()
+	var subject=sim.s.agents[4]
+	var candidates=sim.s.agents.slice(5,12)
+	subject.age=25;subject.partner=0
+	for i in range(candidates.size()):
+		var member=candidates[i]
+		member.age=20+i*3;member.partner=0
+		sim._bond_change(int(subject.id),int(member.id),float(i*13-30))
+	candidates[2].parents=[subject.id]
+	candidates[3].partner=int(candidates[4].id)
+	var eligible=[]
+	for member in candidates:
+		var gap=absf(float(subject.age)-float(member.age))
+		var bond=sim.social_bond(int(subject.id),int(member.id))
+		if member.partner==0 and member.house==subject.house and gap<=18 and bond>=-20 and not sim._close_kin(subject,member):
+			eligible.append({"id":int(member.id),"score":bond-gap*2.0})
+	eligible.sort_custom(func(a,b):return a.score>b.score or (a.score==b.score and a.id<b.id))
+	var before_rng=sim.rng.state
+	check(not eligible.is_empty() and int(sim._best_household_candidate(subject,candidates).id)==int(eligible[0].id),"Linear household selection matches the sorted eligible maximum")
+	check(sim.rng.state==before_rng,"Household selection does not consume simulation randomness")
+	check(sim._best_household_candidate(subject,[subject,candidates[2],candidates[3]]).is_empty(),"Self, relatives and partnered residents are excluded")
+	var first=candidates[0];var second=candidates[1]
+	first.age=25;second.age=25
+	for member in [first,second]:
+		sim._bond_change(int(subject.id),int(member.id),30.0-sim.social_bond(int(subject.id),int(member.id)))
+	check(int(sim._best_household_candidate(subject,[second,first]).id)==mini(int(first.id),int(second.id)),"Equal household scores use stable resident identity")
 	# Every stage is gated and reachable; the final stage supports paid repeat projects.
 	sim=fresh();sim.s.resources.knowledge=100000
 	Civ.month(sim);check(sim.s.era==0,"Knowledge alone cannot bypass time requirements")
