@@ -8,6 +8,8 @@ Objetivo comercial: PC y móvil, compra única de 1,99 €. No se ha publicado t
 
 ## Empezar
 
+Revisión de interfaz posterior a las capturas del PR #32: traducción completa de la ficha agrícola, limpieza de avisos al cambiar de historia, presupuestos de expedición sin repetir la estimación de cuatro días y descanso desactivado cuando no hay alimento. Nuevas regresiones gráficas; CI pendiente.
+
 Abre `project.godot` con Godot 4.7.2 Standard y pulsa F5. El repositorio contiene el proyecto fuente, no instaladores ni ejecutables verificados. La rama `develop` contiene las mejoras integradas; `main` aún no es una versión jugable publicada.
 
 ### Ejecutar y actualizar desde Ubuntu/WSL
