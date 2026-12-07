@@ -20,8 +20,10 @@ static func valid(value,population,day) -> bool:
 		seen[int(person[0])]=int(person[1])
 	var parents=value.get("parents",{})
 	if not parents is Dictionary or parents.size()>seen.size():return false
+	var second=value.get("second_parents",{})
+	if not second is Dictionary or second.size()>parents.size():return false
 	var archive=value.get("parent_archive",{})
-	if not archive is Dictionary or archive.size()>parents.size():return false
+	if not archive is Dictionary or archive.size()>parents.size()+second.size():return false
 	for key in archive:
 		if not key is String or not key.is_valid_int() or str(int(key))!=key:return false
 		var id=int(key)
@@ -31,17 +33,20 @@ static func valid(value,population,day) -> bool:
 		if not Checks.integer(row[0]) or row[0]< -100*YEAR_DAYS or row[0]>day:return false
 		if not row[1] is String or row[1].is_empty() or row[1].length()>32:return false
 	var referenced={}
-	for key in parents:
-		if not key is String or not key.is_valid_int() or str(int(key))!=key or not seen.has(int(key)):return false
-		var child=int(key);var parent=parents[key]
-		if not Checks.integer(parent):return false
-		var parent_id=int(parent);var born=0
-		if seen.has(parent_id):born=int(seen[parent_id])
-		elif archive.has(str(parent_id)):
-			born=int(archive[str(parent_id)][0]);referenced[str(parent_id)]=true
-		else:return false
-		# The age gap also excludes self-links and cycles.
-		if seen[child]-born<16*YEAR_DAYS:return false
+	for slot in range(2):
+		var links=parents if slot==0 else second
+		for key in links:
+			if not Checks.id_key(key) or not seen.has(int(key)):return false
+			var child=int(key);var parent=links[key]
+			if not Checks.integer(parent):return false
+			var parent_id=int(parent);var born=0
+			if slot==1 and (not parents.has(key) or parent_id==int(parents[key])):return false
+			if seen.has(parent_id):born=int(seen[parent_id])
+			elif archive.has(str(parent_id)):
+				born=int(archive[str(parent_id)][0]);referenced[str(parent_id)]=true
+			else:return false
+			# The age gap also excludes self-links and cycles.
+			if seen[child]-born<16*YEAR_DAYS:return false
 	if referenced.size()!=archive.size():return false
 	var partners=value.get("partners",{})
 	if not partners is Dictionary or partners.size()>seen.size():return false
@@ -50,7 +55,7 @@ static func valid(value,population,day) -> bool:
 		var other=partners[key]
 		if not Checks.integer(other) or not seen.has(int(other)):return false
 		if not Checks.integer(partners.get(str(int(other)))) or int(partners[str(int(other))])!=int(key):return false
-		if not compatible_pair(int(key),int(other),seen,parents,int(day)):return false
+		if not compatible_pair(int(key),int(other),seen,parents,int(day),second):return false
 	return Dialogue.valid(value.get("threads",{}),seen)
 
 # JSON parses numeric fields as floats. Keep identity records canonical on reload.
@@ -62,25 +67,34 @@ static func restore_types(census: Dictionary,day: int):
 		for turn in turns:turn.actor=int(turn.actor)
 	ensure_families(census,day)
 	for key in census.parents:census.parents[key]=int(census.parents[key])
+	for key in census.get("second_parents",{}):census.second_parents[key]=int(census.second_parents[key])
 	for row in census.get("parent_archive",{}).values():row[0]=int(row[0])
 	ensure_partners(census,day)
 	for key in census.partners:census.partners[key]=int(census.partners[key])
 
-# One recorded parent per child. A missing link means unknown, not
-# childless or orphaned. Older saves can acquire a deterministic initial census.
+# Initial and legacy censuses record one parent at most. New population
+# additions can record a second eligible parent from an existing partnership.
+# Missing links mean unknown, not childless or orphaned.
 static func ensure_families(census: Dictionary,day: int):
 	if census.has("parents"):return
 	census.parents={}
 	for person in census.people:
 		if age(person,day)<16:assign_parent(census,person)
 
-static func assign_parent(census: Dictionary,child: Array):
+static func assign_parent(census: Dictionary,child: Array,record_partner: bool=false):
 	var candidates=[]
 	for person in census.people:
 		var gap=int(child[1])-int(person[1])
 		if gap>=18*YEAR_DAYS and gap<=45*YEAR_DAYS:candidates.append(int(person[0]))
-	if not candidates.is_empty():
-		census.parents[str(int(child[0]))]=candidates[posmod(int(child[0]),candidates.size())]
+	if candidates.is_empty():return
+	var key=str(int(child[0]))
+	var parent=int(candidates[posmod(int(child[0]),candidates.size())])
+	census.parents[key]=parent
+	if not record_partner:return
+	var partner=int(census.get("partners",{}).get(str(parent),0))
+	if partner!=parent and partner in candidates:
+		if not census.has("second_parents"):census.second_parents={}
+		census.second_parents[key]=partner
 
 static func prune_families(census: Dictionary,departed: Dictionary={}):
 	var living={}
@@ -89,18 +103,25 @@ static func prune_families(census: Dictionary,departed: Dictionary={}):
 	# to it. Never retain their agent, dialogue, or unreferenced ancestry.
 	var previous=census.get("parent_archive",{})
 	var archive={}
-	for key in census.parents.keys():
-		if not living.has(int(key)):
-			census.parents.erase(key);continue
-		var parent=int(census.parents[key])
-		if living.has(parent):continue
-		var parent_key=str(parent)
-		if archive.has(parent_key):continue
-		if previous.has(parent_key):archive[parent_key]=previous[parent_key]
-		elif departed.has(parent):
-			var row=departed[parent]
-			archive[parent_key]=[int(row[1]),str(row[2])]
-		else:census.parents.erase(key)
+	var second=census.get("second_parents",{})
+	for links in [census.parents,second]:
+		for key in links.keys():
+			if not living.has(int(key)):
+				links.erase(key);continue
+			var parent=int(links[key])
+			if living.has(parent):continue
+			var parent_key=str(parent)
+			if archive.has(parent_key):continue
+			if previous.has(parent_key):archive[parent_key]=previous[parent_key]
+			elif departed.has(parent):
+				var row=departed[parent]
+				archive[parent_key]=[int(row[1]),str(row[2])]
+			else:links.erase(key)
+	# If the first identity is no longer available, retain the second.
+	for key in second.keys():
+		if not census.parents.has(key):
+			census.parents[key]=second[key];second.erase(key)
+	if second.is_empty():census.erase("second_parents")
 	if archive.is_empty():census.erase("parent_archive")
 	else:census.parent_archive=archive
 
@@ -110,11 +131,16 @@ static func prune_families(census: Dictionary,departed: Dictionary={}):
 
 # Age gap also excludes direct ancestry (a recorded parent is at least 16
 # years older). Unknown ancestry stays unknown; exclude recorded siblings.
-static func compatible_pair(first: int,second: int,births: Dictionary,parents: Dictionary,day: int) -> bool:
+static func share_parent(first: int,other: int,parents: Dictionary,second: Dictionary) -> bool:
+	var a=str(first);var b=str(other)
+	var p=int(parents.get(a,0));var q=int(second.get(a,0))
+	var x=int(parents.get(b,0));var y=int(second.get(b,0))
+	return (p>0 and (p==x or p==y)) or (q>0 and (q==x or q==y))
+
+static func compatible_pair(first: int,second: int,births: Dictionary,parents: Dictionary,day: int,second_parents: Dictionary={}) -> bool:
 	if first==second or day-int(births[first])<18*YEAR_DAYS or day-int(births[second])<18*YEAR_DAYS:return false
 	if absi(int(births[first])-int(births[second]))>15*YEAR_DAYS:return false
-	var parent=int(parents.get(str(first),0))
-	return parent==0 or parent!=int(parents.get(str(second),0))
+	return not share_parent(first,second,parents,second_parents)
 
 static func ensure_partners(census: Dictionary,day: int):
 	if census.has("partners"):return
@@ -130,33 +156,38 @@ static func refresh_partners(census: Dictionary,day: int):
 	for person in census.people:
 		var id=int(person[0]);births[id]=int(person[1])
 		if day-int(person[1])>=18*YEAR_DAYS and not partners.has(str(id)):available.append(id)
-	var parents=census.get("parents",{})
+	var parents=census.get("parents",{});var second_parents=census.get("second_parents",{})
 	for i in range(available.size()):
 		var first=int(available[i])
 		if partners.has(str(first)):continue
 		for j in range(i+1,available.size()):
 			var second=int(available[j])
-			if partners.has(str(second)) or not compatible_pair(first,second,births,parents,day):continue
+			if partners.has(str(second)) or not compatible_pair(first,second,births,parents,day,second_parents):continue
 			partners[str(first)]=second;partners[str(second)]=first
 			break
 
 # Derived only when inspecting a resident; no second census or per-frame updates.
 static func family(census: Dictionary,id: int) -> Dictionary:
-	var result={"parent":"","parent_present":false,"partner":"","children":[],"siblings":[]}
+	var result={"parent":"","parent_present":false,"second_parent":"","second_parent_present":false,"partner":"","children":[],"siblings":[]}
 	var partner=int(census.get("partners",{}).get(str(id),0))
-	var parents=census.get("parents",{})
-	var parent=int(parents.get(str(id),0))
+	var parents=census.get("parents",{});var second=census.get("second_parents",{})
+	var parent=int(parents.get(str(id),0));var second_id=int(second.get(str(id),0))
 	for person in census.people:
 		var other=int(person[0])
 		if other==id:continue
 		if other==parent:
 			result.parent=person[2];result.parent_present=true
+		if other==second_id:
+			result.second_parent=person[2];result.second_parent_present=true
 		if other==partner:result.partner=person[2]
-		if int(parents.get(str(other),0))==id:result.children.append(person[2])
-		elif parent>0 and int(parents.get(str(other),0))==parent:result.siblings.append(person[2])
+		if int(parents.get(str(other),0))==id or int(second.get(str(other),0))==id:result.children.append(person[2])
+		elif share_parent(id,other,parents,second):result.siblings.append(person[2])
 	if parent>0 and result.parent.is_empty():
 		var archived=census.get("parent_archive",{}).get(str(parent),[])
 		if not archived.is_empty():result.parent=archived[1]
+	if second_id>0 and result.second_parent.is_empty():
+		var archived=census.get("parent_archive",{}).get(str(second_id),[])
+		if not archived.is_empty():result.second_parent=archived[1]
 	return result
 
 static func reconcile_population(clan: Dictionary,seed_value: int,key: String,day: int,initialize: bool=false):
@@ -187,7 +218,7 @@ static func reconcile_population(clan: Dictionary,seed_value: int,key: String,da
 		var person=[int(census.next_id),born,NAMES[random.randi_range(0,NAMES.size()-1)]]
 		census.people.append(person)
 		census.next_id=int(census.next_id)+1
-		if not initialize:assign_parent(census,person)
+		if not initialize:assign_parent(census,person,true)
 	ensure_families(census,day)
 	ensure_partners(census,day)
 	refresh_partners(census,day)
