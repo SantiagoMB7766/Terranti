@@ -1,4 +1,4 @@
-# Godot 4: local caches and generated imports
+# Godot 4: generated caches and local editor state
 .godot/
 .import/
 .mono/
@@ -17,23 +17,49 @@ mono_crash.*.json
 *.ipa
 *.dmg
 *.app/
+*.x86_64
+*.x86_32
+*.msi
+*.dSYM/
 *.zip
 *.log
 *.tmp
 *.bak
+*.bak2
+*.old
+*.crash
 
-# Player data and local model files
+# Android/Gradle: generated output, not custom export source
+.gradle/
+/android/build/build/
+/android/build/app/build/
+/android/build/local.properties
+/android/build/.cxx/
+/android/build/app/.cxx/
+
+# Player data and local AI model weights (Ollama normally lives outside Git)
 /saves/
 /preferences.cfg
 /GenesisLinajes/
 /user_data/
+/app_userdata/
+/slot1-reset-016.done
+/dynasty.json
+/dynasty_auto.json
+/dynasty_[23].json
+/dynasty_[23]_auto.json
+.ollama/
+/models/blobs/
+/models/manifests/
 *.gguf
 *.safetensors
 
-# Credentials and machine-specific export settings
+# Secrets and machine-specific signing/export settings
 .env
 .env.*
 !.env.example
+!.env.sample
+!.env.template
 export_credentials.cfg
 *.keystore
 *.jks
@@ -41,7 +67,12 @@ export_credentials.cfg
 *.pfx
 *.pem
 *.key
+*.p8
 *.mobileprovision
+*.provisionprofile
+*.jks.properties
+key.properties
+keystore.properties
 
 # Python tooling and local test output
 __pycache__/
@@ -52,16 +83,23 @@ venv/
 .mypy_cache/
 .ruff_cache/
 .coverage
+.coverage.*
 /htmlcov/
+/.cache/
 
 # OS and editor files
 .DS_Store
+.AppleDouble/
 Thumbs.db
 Desktop.ini
+$RECYCLE.BIN/
 .idea/
 .vscode/
+.vs/
 *.swp
+*.swo
 *~
 
 # Keep project.godot, export_presets.cfg (without secrets), *.uid,
 # *.import sidecars, source assets, licenses and tests/fixtures tracked.
+# Git ignore rules do not remove files already tracked or protect committed secrets.
